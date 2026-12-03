@@ -555,4 +555,12 @@ func TestDefaultedAttrNamesRefillsMultiDBOff(t *testing.T) {
 	if !model.Other.IsNull() {
 		t.Errorf("an ungated attribute without a Default must keep the null echo: got %#v", model.Other)
 	}
+
+	t.Run("multi-DB never enabled", func(t *testing.T) {
+		never := &multiDBModel{ExtraDbnames: types.StringNull(), KeyField: types.StringNull(), Other: types.StringNull()}
+		FillNullFields(never, CaptureFields(never, got))
+		if !never.ExtraDbnames.IsNull() || !never.KeyField.IsNull() {
+			t.Errorf("a source that never set multi-DB must keep both fields null: got %#v, %#v", never.ExtraDbnames, never.KeyField)
+		}
+	})
 }

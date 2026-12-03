@@ -55,9 +55,9 @@ func SensitiveStringAttrNames(s schema.Schema) []string {
 //
 // gatedAttrNames adds the Optional+Computed strings that have no Default but
 // are dropped the same way: a PostgreSQL source's multi-DB fields leave the
-// stored config once streamkap_extra_dbnames is blank (multi-DB off,
-// `app/sources/multi_db.py`), so turning multi-DB off with "" would fail with
-// "was cty.StringVal(\"\"), but now null".
+// stored config once streamkap_extra_dbnames is blank (multi-DB off: the
+// backend's multi-DB handler clears both fields), so turning multi-DB off
+// with "" would fail with "was cty.StringVal(\"\"), but now null".
 func DefaultedAttrNames(s schema.Schema) []string {
 	var names []string
 	for name, a := range s.Attributes {
@@ -79,7 +79,9 @@ func DefaultedAttrNames(s schema.Schema) []string {
 	return names
 }
 
-// gatedAttrNames: see DefaultedAttrNames.
+// gatedAttrNames: see DefaultedAttrNames. Keyed by bare attribute name, so a
+// name must be unique across all generated schemas; today the `streamkap_`
+// prefix makes it so. Verify that before adding an entry.
 var gatedAttrNames = map[string]bool{
 	"streamkap_extra_dbnames":           true,
 	"streamkap_extra_dbnames_key_field": true,
