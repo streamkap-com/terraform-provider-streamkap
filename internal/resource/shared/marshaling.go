@@ -52,13 +52,19 @@ func SensitiveStringAttrNames(s schema.Schema) []string {
 //
 // List and set defaults exist only on the pipeline resource, which does not
 // go through this path, so collection attributes are not considered.
+//
+// gatedAttrNames adds the Optional+Computed strings that have no Default but
+// are dropped the same way: a PostgreSQL source's multi-DB fields leave the
+// stored config once streamkap_extra_dbnames is blank (multi-DB off,
+// `app/sources/multi_db.py`), so turning multi-DB off with "" would fail with
+// "was cty.StringVal(\"\"), but now null".
 func DefaultedAttrNames(s schema.Schema) []string {
 	var names []string
 	for name, a := range s.Attributes {
 		var defaulted bool
 		switch typed := a.(type) {
 		case schema.StringAttribute:
-			defaulted = typed.Optional && typed.Computed && typed.Default != nil
+			defaulted = typed.Optional && typed.Computed && (typed.Default != nil || gatedAttrNames[name])
 		case schema.BoolAttribute:
 			defaulted = typed.Optional && typed.Computed && typed.Default != nil
 		case schema.Int64Attribute:
@@ -71,6 +77,12 @@ func DefaultedAttrNames(s schema.Schema) []string {
 		}
 	}
 	return names
+}
+
+// gatedAttrNames: see DefaultedAttrNames.
+var gatedAttrNames = map[string]bool{
+	"streamkap_extra_dbnames":           true,
+	"streamkap_extra_dbnames_key_field": true,
 }
 
 // BuildTfsdkFieldIndex builds a map from tfsdk struct tag to field index path

@@ -3,9 +3,11 @@ package shared
 import (
 	"context"
 	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -511,4 +513,46 @@ func TestFillNullFields(t *testing.T) {
 			t.Errorf("type-mismatched capture must be ignored: got %#v", model.Port)
 		}
 	})
+}
+
+type multiDBModel struct {
+	ExtraDbnames types.String `tfsdk:"streamkap_extra_dbnames"`
+	KeyField     types.String `tfsdk:"streamkap_extra_dbnames_key_field"`
+	Other        types.String `tfsdk:"other"`
+}
+
+// TestDefaultedAttrNamesRefillsMultiDBOff reproduces turning a multi-DB
+// PostgreSQL source off with streamkap_extra_dbnames = "": the backend drops
+// both multi-DB fields and echoes null, which Terraform rejects unless the
+// planned values are put back. Other Optional+Computed strings without a
+// Default keep their null echo.
+func TestDefaultedAttrNamesRefillsMultiDBOff(t *testing.T) {
+	s := schema.Schema{Attributes: map[string]schema.Attribute{
+		"streamkap_extra_dbnames":           schema.StringAttribute{Optional: true, Computed: true},
+		"streamkap_extra_dbnames_key_field": schema.StringAttribute{Optional: true, Computed: true},
+		"other":                             schema.StringAttribute{Optional: true, Computed: true},
+	}}
+	got := DefaultedAttrNames(s)
+	sort.Strings(got)
+	if want := []string{"streamkap_extra_dbnames", "streamkap_extra_dbnames_key_field"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("DefaultedAttrNames() = %v, want %v", got, want)
+	}
+
+	model := &multiDBModel{
+		ExtraDbnames: types.StringValue(""),
+		KeyField:     types.StringValue("_streamkap_source_db"),
+		Other:        types.StringValue("set"),
+	}
+	planned := CaptureFields(model, got)
+	model.ExtraDbnames, model.KeyField, model.Other = types.StringNull(), types.StringNull(), types.StringNull()
+	FillNullFields(model, planned)
+	if model.ExtraDbnames.IsNull() || model.ExtraDbnames.ValueString() != "" {
+		t.Errorf("streamkap_extra_dbnames not refilled: got %#v", model.ExtraDbnames)
+	}
+	if model.KeyField.ValueString() != "_streamkap_source_db" {
+		t.Errorf("streamkap_extra_dbnames_key_field not refilled: got %#v", model.KeyField)
+	}
+	if !model.Other.IsNull() {
+		t.Errorf("an ungated attribute without a Default must keep the null echo: got %#v", model.Other)
+	}
 }
