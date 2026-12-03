@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Set `streamkap_extra_dbnames = ""` to turn multi-database streaming off;
   removing the attribute keeps the last value.
 
+### Changed
+- `streamkap_destination_postgresql`: `tasks_max` upper bound raised from `10`
+  to `200` to support high-parallelism sinks. Default remains `5`. `tasks.max`
+  stays a ceiling — Kafka Connect still clamps to the number of task configs
+  the sink generates — so existing pipelines are unaffected until a user
+  raises the value.
+
 ## [3.2.0] - 2026-11-17
 
 ### Added
