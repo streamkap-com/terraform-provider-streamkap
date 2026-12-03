@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-03
+
 ### Added
 - `streamkap_source_postgresql`: `streamkap_extra_dbnames` streams more databases
   with the same schema on the same server through one source, and
