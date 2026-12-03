@@ -259,7 +259,7 @@ func DestinationPostgresqlSchema() schema.Schema {
 				MarkdownDescription: "The maximum number of active tasks. Defaults to `5`.",
 				Default:             int64default.StaticInt64(5),
 				Validators: []validator.Int64{
-					int64validator.Between(1, 10),
+					int64validator.Between(1, 200),
 				},
 			},
 			"transforms_topic_regex_router1_regex": schema.StringAttribute{
