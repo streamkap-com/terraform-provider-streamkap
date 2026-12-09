@@ -423,7 +423,7 @@ func TestPreservePeriodicAuditNilIsNoop(t *testing.T) {
 
 // The backend answers 400 for a pipeline over an API source; the plan says so first and names the resource to use.
 func TestAPISourceConnectorIsRefusedAtPlan(t *testing.T) {
-	for _, code := range []string{"hubspot", "salesforce", "netsuite", "stripe", "zendesk", "google_analytics", "facebook_ads", "google_ads"} {
+	for _, code := range []string{"hubspot", "salesforce", "netsuite", "stripe", "zendesk", "google_analytics", "facebook_ads", "google_ads", "ada", "cj_affiliate", "freshdesk", "google_search_console", "google_sheets", "insiderone", "pendo", "pipedrive", "salesforce_commerce", "sharepoint", "shopify", "tiktok_ads"} {
 		problem := apiSourceProblem(code)
 		if problem == "" || !strings.Contains(problem, "streamkap_topic_destination") {
 			t.Errorf("%s: %q does not refuse the API source or name streamkap_topic_destination", code, problem)

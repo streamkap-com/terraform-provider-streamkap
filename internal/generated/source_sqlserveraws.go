@@ -48,6 +48,8 @@ type SourceSqlserverawsModel struct {
 	StreamkapSnapshotChunkSizeBytes                    types.Int64    `tfsdk:"streamkap_snapshot_chunk_size_bytes"`
 	StreamkapSnapshotMaxSplitSizeBytes                 types.Int64    `tfsdk:"streamkap_snapshot_max_split_size_bytes"`
 	StreamkapSnapshotStateRefreshMs                    types.Int64    `tfsdk:"streamkap_snapshot_state_refresh_ms"`
+	StreamEmptyTables                                  types.Bool     `tfsdk:"stream_empty_tables"`
+	DatabaseSqlserverAgentStatusQuery                  types.String   `tfsdk:"database_sqlserver_agent_status_query"`
 	SSHEnabled                                         types.Bool     `tfsdk:"ssh_enabled"`
 	SSHHost                                            types.String   `tfsdk:"ssh_host"`
 	SSHPort                                            types.Int64    `tfsdk:"ssh_port"`
@@ -316,6 +318,22 @@ func SourceSqlserverawsSchema() schema.Schema {
 					int64validator.Between(1000, 60000),
 				},
 			},
+			"stream_empty_tables": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Emit a schema-bearing delete for empty tables after a parallel snapshot, creating Snowflake tables and Dynamic Tables. Enable only for timestamp-deduplicated destinations, not hard-delete sinks. Defaults to false.",
+				MarkdownDescription: "Emit a schema-bearing delete for empty tables after a parallel snapshot, creating Snowflake tables and Dynamic Tables. Enable only for timestamp-deduplicated destinations, not hard-delete sinks. Defaults to `false`.",
+				Default:             booldefault.StaticBool(false),
+			},
+			"database_sqlserver_agent_status_query": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Optional. Replaces the query the connector runs to check whether SQL Server Agent is running. Leave empty to use the built-in query, which reads sys.dm_server_services. The query must return one row with 1 (running) or 0 (stopped). #db is replaced with the database name.",
+				MarkdownDescription: "Optional. Replaces the query the connector runs to check whether SQL Server Agent is running. Leave empty to use the built-in query, which reads sys.dm_server_services. The query must return one row with 1 (running) or 0 (stopped). #db is replaced with the database name.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
 			"ssh_enabled": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
@@ -561,6 +579,8 @@ var SourceSqlserverawsFieldMappings = map[string]string{
 	"streamkap_snapshot_chunk_size_bytes":                       "streamkap.snapshot.chunk.size.bytes",
 	"streamkap_snapshot_max_split_size_bytes":                   "streamkap.snapshot.max.split.size.bytes",
 	"streamkap_snapshot_state_refresh_ms":                       "streamkap.snapshot.state.refresh.ms",
+	"stream_empty_tables":                                       "stream.empty.tables",
+	"database_sqlserver_agent_status_query":                     "database.sqlserver.agent.status.query.user.defined",
 	"ssh_enabled":                                               "ssh.enabled",
 	"ssh_host":                                                  "ssh.host",
 	"ssh_port":                                                  "ssh.port",

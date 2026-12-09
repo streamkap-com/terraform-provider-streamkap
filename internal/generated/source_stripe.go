@@ -88,8 +88,8 @@ func SourceStripeSchema() schema.Schema {
 			"auth_mode": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "How Streamkap signs in to Stripe: paste a restricted key, or install Streamkap's Stripe App with Connect with Stripe (through the API, the oauth_grant_id Connect returns). Defaults to \"restricted_key\". Valid values: restricted_key, oauth.",
-				MarkdownDescription: "How Streamkap signs in to Stripe: paste a restricted key, or install Streamkap's Stripe App with Connect with Stripe (through the API, the oauth_grant_id Connect returns). Defaults to `restricted_key`. Valid values: `restricted_key`, `oauth`.",
+				Description:         "How Streamkap signs in to Stripe: paste a restricted key, or click Connect with Stripe to install Streamkap's Stripe App. Defaults to \"restricted_key\". Valid values: restricted_key, oauth.",
+				MarkdownDescription: "How Streamkap signs in to Stripe: paste a restricted key, or click Connect with Stripe to install Streamkap's Stripe App. Defaults to `restricted_key`. Valid values: `restricted_key`, `oauth`.",
 				Default:             stringdefault.StaticString("restricted_key"),
 				Validators: []validator.String{
 					stringvalidator.OneOf("restricted_key", "oauth"),
@@ -160,5 +160,8 @@ var SourceStripeAPISource = APISource{
 		{Field: "token", ConditionField: "auth_mode", ConditionValues: []string{"restricted_key"}, ConditionDefault: "restricted_key", Required: true},
 	},
 	Dependencies: []APIDependency{},
-	OAuth:        APIOAuth{Enabled: true, AuthModeField: "auth_mode", AuthModeValue: "oauth", AuthModeDefault: "restricted_key", ConnectCommand: "`streamkap sources start-source-oauth-connect stripe`", HostField: ""},
+	Requirements: []APIRequirement{},
+	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "restricted_key", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
+		{AuthModeValue: "oauth", ConnectCommand: "`streamkap sources start-source-oauth-connect stripe`", BrowserPicker: false},
+	}},
 }

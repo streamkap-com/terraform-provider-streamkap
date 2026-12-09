@@ -12,7 +12,11 @@ Some API sources sign in through the vendor's consent page (Connect) instead of 
 - `streamkap_source_zendesk`: always.
 - `streamkap_source_hubspot` and `streamkap_source_stripe`: with `auth_mode = "oauth"`.
 - `streamkap_source_salesforce`: with `auth_mode = "oauth"`.
-- `streamkap_source_google_ads`: with `auth_mode = "oauth"`, using your own OAuth client.
+- `streamkap_source_google_ads` and `streamkap_source_google_search_console`: with `auth_mode = "oauth"`, using your own OAuth client.
+- `streamkap_source_facebook_ads`: with `auth_mode = "oauth"`.
+- `streamkap_source_google_sheets`: with `auth_mode = "oauth"`, using your own OAuth client. With `auth_mode = "streamkap_app"`, Connect ends in a file picker that only the Streamkap UI runs: create that source in the UI and [import it](#import-instead).
+- `streamkap_source_sharepoint`: with `auth_mode = "delegated"`, using your own Microsoft Entra app.
+- `streamkap_source_tiktok_ads`: with `auth_mode = "streamkap_app"`.
 
 Consent runs in a browser, which Terraform cannot drive. You run Connect once with the [Streamkap CLI](https://www.npmjs.com/package/@streamkap/tools), and it returns an `oauth_grant_id`. Terraform sends that grant when it creates the source, and the backend swaps it for the credentials Connect stored.
 
@@ -44,10 +48,22 @@ streamkap sources start-source-oauth-connect stripe --json
 # Salesforce: production (the default) or sandbox
 streamkap sources start-source-oauth-connect salesforce --environment production --json
 
-# Google Ads: your own OAuth client, read from a file so the secret stays out of shell history
+# Google Ads and Google Search Console: your own OAuth client, read from a file so the secret stays out of shell history
 # client.json: {"client_id": "...", "client_secret": "..."}
 streamkap sources start-source-oauth-connect google_ads --body client.json --json
+
+# Facebook Ads and TikTok Ads
+streamkap sources start-source-oauth-connect facebook_ads --json
+streamkap sources start-source-oauth-connect tiktok_ads --json
+
+# Google Sheets with your own OAuth client (auth_mode "oauth"); it has two Connect flows, so name this one
+streamkap sources start-source-oauth-connect google_sheets --auth-mode oauth --body client.json --json
+
+# SharePoint (auth_mode "delegated"): <cloud>:<tenant_id>, with your Entra app's client_id and client_secret in client.json
+streamkap sources start-source-oauth-connect sharepoint --environment global:<tenant_id> --body client.json --json
 ```
+
+Each command is also in the resource's `oauth_grant_id` description. A grant is for the flow and the account it was started for: changing `auth_mode` between two Connect flows, the Zendesk `subdomain`, or the SharePoint `cloud` or `tenant_id` needs a new grant.
 
 ## 3. Approve in the browser
 
@@ -88,7 +104,7 @@ The grant is kept in state and not sent again while it is unchanged. Later plans
 
 ## Reconnect a source
 
-If the vendor revokes access, you change a Zendesk subdomain, or you switch `auth_mode` to OAuth, run steps 2 to 4 again. Then set the new grant and apply. A grant that differs from the one in state reconnects the source.
+If the vendor revokes access, you change a host the grant is for (the Zendesk `subdomain`, the SharePoint `cloud` or `tenant_id`), or you switch `auth_mode` to a Connect mode, run steps 2 to 4 again. Then set the new grant and apply. A grant that differs from the one in state reconnects the source.
 
 ## Import instead
 

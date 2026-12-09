@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- API sources: `streamkap_source_ada`, `streamkap_source_cj_affiliate`,
+  `streamkap_source_freshdesk`, `streamkap_source_google_search_console`,
+  `streamkap_source_google_sheets`, `streamkap_source_insiderone`,
+  `streamkap_source_pendo`, `streamkap_source_pipedrive`,
+  `streamkap_source_salesforce_commerce`, `streamkap_source_sharepoint`,
+  `streamkap_source_shopify` and `streamkap_source_tiktok_ads`.
+- Connect (OAuth) sign-in for modes other than `auth_mode = "oauth"`: Google
+  Sheets and TikTok Ads `streamkap_app`, SharePoint `delegated`. Google Sheets
+  has two Connect flows; switching between them, or changing the SharePoint
+  `cloud` or `tenant_id` while signed in through Connect, needs a new
+  `oauth_grant_id`.
+- API sources check at plan time the fields a sign-in mode or a selection
+  requires (for example Shopify's app credentials, or Insider One's
+  `segment_id` for profiles), instead of failing at apply.
+- `streamkap_source_facebook_ads`: `auth_mode` (`token`, the default, or
+  `oauth`) and `oauth_grant_id`. `access_token` is now required only in
+  `token` mode; existing configurations keep working unchanged.
+- New optional attributes from the current backend:
+  - CDC sources: record filtering (`transforms_records_filter_*`) and
+    oversized-record truncation (`transforms_oversized_records_truncate_to_bytes`).
+  - PostgreSQL, MySQL and SQL Server sources: `stream_empty_tables`.
+  - SQL Server source: `database_sqlserver_agent_status_query`.
+  - MySQL and MariaDB sources: `enable_time_adjuster`.
+  - PostgreSQL source: `streamkap_bulk_reselector_enabled` and
+    `streamkap_snapshot_statement_timeout_ms`.
+  - PlanetScale source: `streamkap_snapshot_chunk_size_records`.
+  - Elasticsearch source: paging, query filter and HTTP timeout settings.
+  - Destinations: `preserve_decimal_precision_scale`, oversized-record
+    truncation and field sanitizing (`transforms_sanitize_fields_*`).
+  - S3 destination: `file_name_timestamp_source` and `file_name_timestamp_timezone`.
+  - Iceberg destination: default and per-table partitioning.
+  - Databricks destination: `databricks_stage_path`.
+  - Azure Blob destination: `azblob_blob_overwrite`.
+
+### Security
+- Built with Go 1.27.5, which includes upstream standard-library security fixes.
+- Request debug logs mask certificate and integration-key fields.
+
+### Changed
+- Updated indirect dependencies (`golang.org/x/crypto`, `golang.org/x/net`,
+  `google.golang.org/grpc`, `google.golang.org/protobuf` and others) to their
+  latest releases.
+
 ## [3.3.0] - 2026-12-03
 
 ### Added

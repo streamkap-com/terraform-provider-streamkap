@@ -20,37 +20,9 @@ import (
 )
 
 func TestAPISourceSchemas(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		new  func() connector.ConnectorConfig
-	}{
-		{"hubspot", func() connector.ConnectorConfig {
-			return NewHubSpotResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"salesforce", func() connector.ConnectorConfig {
-			return NewSalesforceResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"netsuite", func() connector.ConnectorConfig {
-			return NewNetSuiteResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"stripe", func() connector.ConnectorConfig {
-			return NewStripeResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"zendesk", func() connector.ConnectorConfig {
-			return NewZendeskResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"google_analytics", func() connector.ConnectorConfig {
-			return NewGoogleAnalyticsResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"facebook_ads", func() connector.ConnectorConfig {
-			return NewFacebookAdsResource().(*connector.BaseConnectorResource).Config()
-		}},
-		{"google_ads", func() connector.ConnectorConfig {
-			return NewGoogleAdsResource().(*connector.BaseConnectorResource).Config()
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			s := test.new().GetSchema()
+	for _, source := range apiSources {
+		t.Run(source.Code, func(t *testing.T) {
+			s := newAPISource(source).(*connector.BaseConnectorResource).Config().GetSchema()
 			if _, ok := s.Attributes["database_hostname"]; ok {
 				t.Fatal("API source schema contains CDC fields")
 			}
@@ -59,8 +31,9 @@ func TestAPISourceSchemas(t *testing.T) {
 				t.Fatal("API source cluster must be server selected")
 			}
 			resources := s.Attributes["resources"].(schema.ListAttribute)
-			if !resources.Required || len(resources.Validators) != 1 {
-				t.Fatal("resources must be required and validate nonempty selection")
+			// Optional only where the backend fills a default selection (Insider One), which the echo then shows.
+			if (!resources.Required && !(resources.Optional && resources.Computed)) || len(resources.Validators) != 1 {
+				t.Fatal("resources must be required or backend-filled, and validate nonempty selection")
 			}
 			validateResources := func(items []attr.Value) bool {
 				var response validator.ListResponse
@@ -381,11 +354,11 @@ func TestAPISourceFacebookAdsAppPair(t *testing.T) {
 		model   generated.SourceFacebookAdsModel
 		missing []string
 	}{
-		{"neither", generated.SourceFacebookAdsModel{}, nil},
-		{"both", generated.SourceFacebookAdsModel{AppID: types.StringValue("42"), AppSecret: types.StringValue("secret")}, nil},
-		{"id only", generated.SourceFacebookAdsModel{AppID: types.StringValue("42")}, []string{"app_secret"}},
-		{"secret only", generated.SourceFacebookAdsModel{AppSecret: types.StringValue("secret")}, []string{"app_id"}},
-		{"secret unknown", generated.SourceFacebookAdsModel{AppID: types.StringValue("42"), AppSecret: types.StringUnknown()}, nil},
+		{"neither", generated.SourceFacebookAdsModel{AuthMode: types.StringValue("token"), AccessToken: types.StringValue("token")}, nil},
+		{"both", generated.SourceFacebookAdsModel{AuthMode: types.StringValue("token"), AccessToken: types.StringValue("token"), AppID: types.StringValue("42"), AppSecret: types.StringValue("secret")}, nil},
+		{"id only", generated.SourceFacebookAdsModel{AuthMode: types.StringValue("token"), AccessToken: types.StringValue("token"), AppID: types.StringValue("42")}, []string{"app_secret"}},
+		{"secret only", generated.SourceFacebookAdsModel{AuthMode: types.StringValue("token"), AccessToken: types.StringValue("token"), AppSecret: types.StringValue("secret")}, []string{"app_id"}},
+		{"secret unknown", generated.SourceFacebookAdsModel{AuthMode: types.StringValue("token"), AccessToken: types.StringValue("token"), AppID: types.StringValue("42"), AppSecret: types.StringUnknown()}, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := diagPaths(config.ValidateConfiguration(&test.model, &test.model)); !slices.Equal(got, test.missing) {
@@ -629,5 +602,109 @@ func TestAPISourceImportedSourceTreatsItsGrantAsSpent(t *testing.T) {
 				t.Errorf("warned = %v; the plan must say exactly when a grant is kept back", got)
 			}
 		})
+	}
+}
+
+// Each Connect flow stores its own grant: moving between two of them needs a new one, and the error names the
+// command that starts the flow the plan selects.
+func TestAPISourceSwitchBetweenConnectFlowsNeedsGrant(t *testing.T) {
+	config := apiSource(t, NewGoogleSheetsResource)
+	prior := &generated.SourceGoogleSheetsModel{AuthMode: types.StringValue("streamkap_app"), OauthGrantID: types.StringValue("spent")}
+	plan := &generated.SourceGoogleSheetsModel{AuthMode: types.StringValue("oauth"), ClientID: types.StringValue("id"), ClientSecret: types.StringValue("secret"), OauthGrantID: types.StringValue("spent")}
+	diags := config.ValidateConfiguration(plan, prior)
+	if got := diagPaths(diags); !slices.Equal(got, []string{"oauth_grant_id"}) {
+		t.Fatalf("diagnostics = %v, want oauth_grant_id", got)
+	}
+	if !strings.Contains(diags[0].Detail(), "google_sheets --auth-mode oauth --body <file>") {
+		t.Errorf("the error must give the selected flow's command: %s", diags[0].Detail())
+	}
+	plan.OauthGrantID = types.StringValue("new")
+	if diags := config.ValidateConfiguration(plan, prior); diags.HasError() {
+		t.Errorf("a new grant completes the switch: %v", diags)
+	}
+	create := &generated.SourceGoogleSheetsModel{AuthMode: types.StringValue("streamkap_app")}
+	// streamkap_app's Connect ends in a browser file picker the CLI cannot run: only the UI and an import work.
+	diags = config.ValidateConfiguration(create, nil)
+	if !diags.HasError() || !strings.Contains(diags[0].Detail(), "file picker") || strings.Contains(diags[0].Detail(), "start-source-oauth-connect") {
+		t.Errorf("a create in a browser-picker Connect mode must point to the Streamkap UI and import: %v", diags)
+	}
+}
+
+// A grant is authorized for one SharePoint cloud and tenant, but only the delegated mode signs in through Connect:
+// the app modes use the same fields freely.
+func TestAPISourceHostScopedGrant(t *testing.T) {
+	config := apiSource(t, NewSharePointResource)
+	model := func(mode, cloud, tenant string) *generated.SourceSharepointModel {
+		return &generated.SourceSharepointModel{AuthMode: types.StringValue(mode), Cloud: types.StringValue(cloud), TenantID: types.StringValue(tenant),
+			ClientID: types.StringValue("id"), ClientSecret: types.StringValue("secret"), OauthGrantID: types.StringValue("spent")}
+	}
+	for _, test := range []struct {
+		name        string
+		prior, plan *generated.SourceSharepointModel
+		want        []string
+	}{
+		{"delegated tenant change", model("delegated", "global", "a"), model("delegated", "global", "b"), []string{"tenant_id"}},
+		{"delegated cloud change", model("delegated", "global", "a"), model("delegated", "usgov", "a"), []string{"cloud"}},
+		{"app tenant change", model("app_secret", "global", "a"), model("app_secret", "global", "b"), nil},
+		{"unchanged", model("delegated", "global", "a"), model("delegated", "global", "a"), nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := diagPaths(config.ValidateConfiguration(test.plan, test.prior)); !slices.Equal(got, test.want) {
+				t.Errorf("diagnostics = %v, want %v", got, test.want)
+			}
+		})
+	}
+	plan := model("delegated", "global", "b")
+	plan.OauthGrantID = types.StringValue("new")
+	if diags := config.ValidateConfiguration(plan, model("delegated", "global", "a")); diags.HasError() {
+		t.Errorf("a new grant authorizes the new tenant: %v", diags)
+	}
+}
+
+// The backend's if/then/else rules require fields per mode or selection; the plan names the missing one.
+func TestAPISourceConditionalRequirements(t *testing.T) {
+	shopify := apiSource(t, NewShopifyResource)
+	tiktok := apiSource(t, NewTikTokAdsResource)
+	insider := apiSource(t, NewInsiderOneResource)
+	list := func(items ...string) types.List {
+		values := make([]attr.Value, 0, len(items))
+		for _, item := range items {
+			values = append(values, types.StringValue(item))
+		}
+		return types.ListValueMust(types.StringType, values)
+	}
+	for _, test := range []struct {
+		name   string
+		config *apiSourceConfig
+		model  any
+		want   []string
+	}{
+		{"shopify default mode needs the app", shopify, &generated.SourceShopifyModel{Shop: types.StringValue("acme")}, []string{"client_id", "client_secret"}},
+		{"shopify app complete", shopify, &generated.SourceShopifyModel{ClientID: types.StringValue("id"), ClientSecret: types.StringValue("secret")}, nil},
+		{"shopify else branch", shopify, &generated.SourceShopifyModel{AuthMode: types.StringValue("access_token")}, []string{"access_token"}},
+		{"tiktok default needs a token", tiktok, &generated.SourceTiktokAdsModel{}, []string{"access_token"}},
+		{"tiktok connect needs none", tiktok, &generated.SourceTiktokAdsModel{AuthMode: types.StringValue("streamkap_app"), OauthGrantID: types.StringValue("grant")}, nil},
+		{"tiktok sandbox needs a timezone", tiktok, &generated.SourceTiktokAdsModel{AccessToken: types.StringValue("t"), Environment: types.StringValue("sandbox")}, []string{"sandbox_timezone"}},
+		{"insider default selection", insider, &generated.SourceInsideroneModel{Resources: types.ListNull(types.StringType)}, []string{"segment_id"}},
+		{"insider events", insider, &generated.SourceInsideroneModel{Resources: list("events")}, []string{"event_selection"}},
+		{"insider unknown selection", insider, &generated.SourceInsideroneModel{Resources: types.ListUnknown(types.StringType)}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := diagPaths(test.config.ValidateConfiguration(test.model, nil)); !slices.Equal(got, test.want) {
+				t.Errorf("missing = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+// While the condition field is unset, the rule holds as tfgen resolved it from the form's default.
+func TestAPISourceRequirementWhileConditionUnset(t *testing.T) {
+	requirement := generated.APIRequirement{Field: "key", ConditionField: "auth_mode", ConditionValues: []string{"key"}, UnsetHolds: true}
+	if holds, _, known := requirementHolds(requirement, types.StringNull()); !known || !holds {
+		t.Error("a rule that holds while auth_mode is unset must require the key")
+	}
+	requirement.Otherwise = true
+	if holds, _, _ := requirementHolds(requirement, types.StringNull()); holds {
+		t.Error("its else branch must not")
 	}
 }

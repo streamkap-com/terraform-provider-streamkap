@@ -60,24 +60,43 @@ func (c *apiSourceConfig) NewModelInstance() any    { return c.NewModel() }
 // normalizedFields are, per vendor, the attributes whose value the backend's
 // config model rewrites before storing it (validators in
 // app/services/api_sources/vendors/<vendor>.py): IDs lose dashes or act_,
-// hosts gain or lose their scheme and case, strings are stripped, and an empty
-// optional list or string is stored as unset. Every vendor also stores
-// backfill_start as a UTC datetime.
+// hosts gain or lose their scheme and case, strings are stripped, resolved IDs
+// are pinned into JSON definitions, and an empty optional list or string is
+// stored as unset. Every vendor with a
+// backfill_start also stores it as a UTC datetime.
 var normalizedFields = map[string][]string{
-	"facebook_ads":     {"account_id", "account_ids", "app_id"},
-	"google_ads":       {"customer_id", "login_customer_id", "customer_ids", "client_id"},
-	"google_analytics": {"property_id", "property_ids"},
-	"hubspot":          {"properties"},
-	"netsuite":         {"account_id"},
-	"salesforce":       {"domain"},
-	"stripe":           {"api_version"},
-	"zendesk":          {"subdomain"},
+	"facebook_ads":          {"account_id", "account_ids", "app_id"},
+	"google_ads":            {"customer_id", "login_customer_id", "customer_ids", "client_id"},
+	"google_analytics":      {"property_id", "property_ids"},
+	"hubspot":               {"properties"},
+	"netsuite":              {"account_id"},
+	"salesforce":            {"domain"},
+	"stripe":                {"api_version"},
+	"zendesk":               {"subdomain"},
+	"ada":                   {"instance_host"},
+	"cj_affiliate":          {"company_id", "company_ids"},
+	"freshdesk":             {"domain"},
+	"google_search_console": {"client_id", "site_urls"},
+	// The backend pins each definition's resolved IDs into these JSON lists.
+	"google_sheets": {"client_id", "sheets"},
+	"insiderone":    {"partner_name"},
+	"pendo":         {"app_ids"},
+	"salesforce_commerce": {"short_code", "organization_id", "instance_hostname", "client_id", "ocapi_client_id", "bm_user_login",
+		"site_ids", "customer_list_ids", "custom_object_types", "inventory_list_ids"},
+	"sharepoint": {"tenant_id", "client_id", "sharepoint_sources"},
+	"shopify":    {"shop"},
+	"tiktok_ads": {"advertiser_id", "advertiser_ids", "sandbox_timezone"},
 }
 
 // ConfiguredFormFields keeps the configured spelling of the values the
 // backend normalizes (see connector.ConnectorConfigKeepsConfiguredForm).
+// backfill_start is one wherever the vendor has it.
 func (c *apiSourceConfig) ConfiguredFormFields() []string {
-	return append([]string{"backfill_start"}, normalizedFields[c.Code]...)
+	fields := normalizedFields[c.Code]
+	if _, ok := c.GetSchema().Attributes["backfill_start"]; ok {
+		fields = append([]string{"backfill_start"}, fields...)
+	}
+	return fields
 }
 
 // DecodeResponseConfig splits the lists the backend stores joined with commas.
@@ -132,46 +151,54 @@ func shown(condition generated.APICondition, values map[string]attr.Value) (show
 func (c *apiSourceConfig) ValidateConfiguration(model any, prior any) diag.Diagnostics {
 	var diags diag.Diagnostics
 	var extra []string
-	if c.OAuth.Enabled {
-		extra = append(extra, oauthGrantAttr)
-		if c.OAuth.AuthModeField != "" {
-			extra = append(extra, c.OAuth.AuthModeField)
-		}
-		if c.OAuth.HostField != "" {
-			extra = append(extra, c.OAuth.HostField)
-		}
+	if c.OAuth.Enabled() {
+		extra = c.grantFields()
+	}
+	for _, requirement := range c.Requirements {
+		extra = append(extra, requirement.Field, requirement.ConditionField)
 	}
 	for _, dependency := range c.Dependencies {
 		extra = append(extra, dependency.Field)
 		extra = append(extra, dependency.Requires...)
 	}
 	values := c.conditionValues(model, extra...)
-	if c.OAuth.Enabled && prior == nil {
+	if c.OAuth.Enabled() && prior == nil {
 		diags.Append(c.validateOAuthGrant(values, nil)...)
 	}
-	if c.OAuth.Enabled && prior != nil && c.OAuth.AuthModeField != "" {
+	if c.OAuth.Enabled() && prior != nil && c.OAuth.AuthModeField != "" {
+		// Each Connect flow stores its own grant, so a switch between two of
+		// them needs a new one as much as a switch from a pasted mode.
 		before := shared.CaptureFields(prior, []string{c.OAuth.AuthModeField, oauthGrantAttr})
-		if mode, known := c.authMode(before); known && mode != c.OAuth.AuthModeValue {
-			diags.Append(c.validateOAuthGrant(values, before[oauthGrantAttr])...)
+		if mode, known := c.authMode(before); known {
+			if planned, plannedKnown := c.authMode(values); plannedKnown && planned != mode {
+				diags.Append(c.validateOAuthGrant(values, before[oauthGrantAttr])...)
+			}
 		}
 	}
-	if prior != nil && c.OAuth.HostField != "" {
-		diags.Append(c.validateHostChange(values, shared.CaptureFields(prior, []string{c.OAuth.HostField, oauthGrantAttr}))...)
+	var priorValues map[string]attr.Value
+	if prior != nil {
+		priorValues = c.conditionValues(prior, extra...)
 	}
-	if prior != nil && c.importedGrant(values, c.conditionValues(prior, extra...)) {
+	if prior != nil && len(c.hostFields()) > 0 {
+		diags.Append(c.validateHostChange(values, priorValues)...)
+	}
+	if prior != nil && c.importedGrant(values, priorValues) {
+		flow, _ := c.connectFlow(values)
 		diags.AddAttributeWarning(path.Root(oauthGrantAttr), "oauth_grant_id treated as already used",
 			"This "+c.DisplayName+" source has no grant in state, so it was imported, and a grant left in its configuration "+
 				"is usually the one its create already spent. Terraform records it without sending it, and the source keeps its "+
-				"connection. To reconnect, run "+c.connectSteps()+" Then set the new grant and apply.")
+				"connection. To reconnect: "+c.newGrantSteps(flow))
 	}
 	secrets := c.sensitiveAttrNames()
+	missing := map[string]bool{}
 	for _, condition := range c.Conditions {
 		show, conditionValue, known := shown(condition, values)
 		if !known {
 			continue
 		}
 		value := values[condition.Field]
-		if show && condition.Required && isUnset(value) {
+		if show && condition.Required && isUnset(value) && !missing[condition.Field] {
+			missing[condition.Field] = true
 			diags.AddAttributeError(path.Root(condition.Field), "Missing API source value", condition.Field+" is required when "+condition.ConditionField+" is "+conditionValue+".")
 		}
 		// The backend refuses a secret typed for another auth mode. In OAuth
@@ -179,7 +206,7 @@ func (c *apiSourceConfig) ValidateConfiguration(model any, prior any) diag.Diagn
 		// modes, where the form shows exactly the secrets they sign in with,
 		// are checked.
 		if !show && slices.Contains(secrets, condition.Field) && c.AuthModeField != "" && condition.ConditionField == c.AuthModeField &&
-			conditionValue != "" && conditionValue != c.OAuth.AuthModeValue && isSet(value) {
+			conditionValue != "" && !c.isConnectMode(conditionValue) && isSet(value) {
 			diags.AddAttributeError(path.Root(condition.Field), "API source value for another auth mode", condition.Field+" is not used when "+condition.ConditionField+" is "+conditionValue+"; remove it, or switch "+condition.ConditionField+".")
 		}
 	}
@@ -188,12 +215,56 @@ func (c *apiSourceConfig) ValidateConfiguration(model any, prior any) diag.Diagn
 			continue
 		}
 		for _, name := range dependency.Requires {
-			if isUnset(values[name]) {
+			if isUnset(values[name]) && !missing[name] {
+				missing[name] = true
 				diags.AddAttributeError(path.Root(name), "Missing API source value", name+" is required when "+dependency.Field+" is set.")
 			}
 		}
 	}
+	for _, requirement := range c.Requirements {
+		holds, reason, known := requirementHolds(requirement, values[requirement.ConditionField])
+		if known && holds && isUnset(values[requirement.Field]) && !missing[requirement.Field] {
+			missing[requirement.Field] = true
+			diags.AddAttributeError(path.Root(requirement.Field), "Missing API source value", requirement.Field+" is required when "+reason+".")
+		}
+	}
 	return diags
+}
+
+// requirementHolds reports whether a requirement's rule requires its field for
+// the condition field's value, with the reason in words; known is false while
+// that value is unknown at plan time.
+func requirementHolds(requirement generated.APIRequirement, value attr.Value) (holds bool, reason string, known bool) {
+	if value == nil || value.IsUnknown() {
+		return false, "", false
+	}
+	matches := requirement.UnsetHolds
+	if !value.IsNull() {
+		matches = slices.ContainsFunc(conditionStrings(value), func(item string) bool { return slices.Contains(requirement.ConditionValues, item) })
+	}
+	verb := " is "
+	if _, isList := value.(types.List); isList {
+		verb = " contains "
+	}
+	reason = requirement.ConditionField + verb + strings.Join(requirement.ConditionValues, " or ")
+	if requirement.Otherwise {
+		return !matches, "not " + reason, true
+	}
+	return matches, reason, true
+}
+
+// conditionStrings is a condition field's value as strings: a list's items,
+// or the one scalar value.
+func conditionStrings(value attr.Value) []string {
+	list, isList := value.(types.List)
+	if !isList {
+		return []string{conditionString(value)}
+	}
+	items := make([]string, 0, len(list.Elements()))
+	for _, element := range list.Elements() {
+		items = append(items, conditionString(element))
+	}
+	return items
 }
 
 // isSet and isUnset are false for a value unknown at plan time.
@@ -221,10 +292,9 @@ func (c *apiSourceConfig) PlanAdjustments(config any, state any) (unset []string
 	if grant := values[oauthGrantAttr]; grant != nil && !grant.IsNull() {
 		newGrant = state == nil || grant.IsUnknown() || !grant.Equal(shared.CaptureFields(state, []string{oauthGrantAttr})[oauthGrantAttr])
 	}
-	priorOAuth := false
+	priorMode, priorKnown := "", false
 	if state != nil && c.OAuth.AuthModeField != "" {
-		mode, known := c.authMode(shared.CaptureFields(state, []string{c.OAuth.AuthModeField}))
-		priorOAuth = known && mode == c.OAuth.AuthModeValue
+		priorMode, priorKnown = c.authMode(shared.CaptureFields(state, []string{c.OAuth.AuthModeField}))
 	}
 	for _, condition := range c.Conditions {
 		show, value, known := shown(condition, values)
@@ -232,12 +302,14 @@ func (c *apiSourceConfig) PlanAdjustments(config any, state any) (unset []string
 		if !known || field == nil || !field.IsNull() {
 			continue
 		}
-		if !show && c.OAuth.Enabled && condition.ConditionField == c.OAuth.AuthModeField && value == c.OAuth.AuthModeValue {
+		if !show && condition.ConditionField == c.OAuth.AuthModeField && c.isConnectMode(value) {
 			if newGrant {
 				unknown = append(unknown, condition.Field)
 				continue
 			}
-			if priorOAuth {
+			// Only the same flow's grant filled them: another mode's values
+			// are that mode's secrets.
+			if priorKnown && priorMode == value {
 				continue
 			}
 		}
@@ -258,16 +330,46 @@ func (c *apiSourceConfig) authMode(values map[string]attr.Value) (mode string, k
 	return mode, true
 }
 
-// validateOAuthGrant requires the Connect handoff on a create in OAuth mode,
-// and on an update that switches into it: the consent step runs in a browser,
-// which Terraform cannot drive. spent is the prior grant, which the backend
-// consumed and cannot reuse.
+// isConnectMode reports whether an auth mode signs in through Connect.
+func (c *apiSourceConfig) isConnectMode(mode string) bool {
+	_, ok := c.OAuth.Flow(mode)
+	return ok
+}
+
+// connectFlow is the Connect flow values select; ok is false while the auth
+// mode is unknown or a pasted-credential one. A vendor without an auth mode
+// has a single flow.
+func (c *apiSourceConfig) connectFlow(values map[string]attr.Value) (flow generated.APIOAuthFlow, ok bool) {
+	mode := ""
+	if c.OAuth.AuthModeField != "" {
+		var known bool
+		if mode, known = c.authMode(values); !known {
+			return flow, false
+		}
+	}
+	return c.OAuth.Flow(mode)
+}
+
+// hostFields are the fields a grant is authorized for.
+func (c *apiSourceConfig) hostFields() []string {
+	var fields []string
+	for _, field := range []string{c.OAuth.HostField, c.OAuth.HostScopeField} {
+		if field != "" {
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
+// validateOAuthGrant requires the Connect handoff on a create in a Connect
+// mode, and on an update that switches into one: the consent step runs in a
+// browser, which Terraform cannot drive. spent is the prior grant, which the
+// backend consumed and cannot reuse.
 func (c *apiSourceConfig) validateOAuthGrant(values map[string]attr.Value, spent attr.Value) diag.Diagnostics {
 	var diags diag.Diagnostics
-	if c.OAuth.AuthModeField != "" {
-		if mode, known := c.authMode(values); !known || mode != c.OAuth.AuthModeValue {
-			return diags
-		}
+	flow, ok := c.connectFlow(values)
+	if !ok {
+		return diags
 	}
 	grant := values[oauthGrantAttr]
 	if grant != nil && (grant.IsUnknown() || (isSet(grant) && (spent == nil || !grant.Equal(spent)))) {
@@ -277,30 +379,40 @@ func (c *apiSourceConfig) validateOAuthGrant(values map[string]attr.Value, spent
 	detail := "Terraform cannot complete the browser consent of Connect with " + c.DisplayName + ". "
 	if c.OAuth.AuthModeField == "" {
 		detail = c.DisplayName + " has no pasted-credential mode: it signs in only through Connect with " + c.DisplayName + ", which Terraform cannot complete. "
-	} else {
-		detail += "Choose another " + c.OAuth.AuthModeField + ", or "
 	}
-	detail += "Run Connect in the Streamkap UI, or run " + c.connectSteps() + " " +
-		"Set oauth_grant_id to the returned grant and apply within 10 minutes. Alternatively, create the source in the Streamkap UI and import it."
+	detail += c.newGrantSteps(flow)
+	if c.OAuth.AuthModeField != "" {
+		detail += " Or choose another " + c.OAuth.AuthModeField + "."
+	}
+	if !flow.BrowserPicker {
+		detail += " Alternatively, create the source in the Streamkap UI and import it."
+	}
 	diags.AddAttributeError(path.Root(oauthGrantAttr), summary, detail)
 	return diags
 }
 
-// validateHostChange refuses a new host (the Zendesk subdomain) without a new
-// grant: the stored grant was authorized for the old account, and the backend
-// rejects the update.
+// validateHostChange refuses a new host (the Zendesk subdomain, the SharePoint
+// cloud and tenant) without a new grant while the source stays on one Connect
+// flow: the stored grant was authorized for the old account, and the backend
+// rejects the update. A pasted-credential mode uses the same field freely, and
+// a switch of mode is validateOAuthGrant's.
 func (c *apiSourceConfig) validateHostChange(values, prior map[string]attr.Value) diag.Diagnostics {
 	var diags diag.Diagnostics
-	host, before := values[c.OAuth.HostField], prior[c.OAuth.HostField]
-	if !isSet(host) || !isSet(before) || host.Equal(before) {
+	flow, ok := c.connectFlow(values)
+	if before, priorOK := c.connectFlow(prior); !ok || !priorOK || before != flow {
 		return diags
 	}
 	if grant := values[oauthGrantAttr]; grant != nil && (grant.IsUnknown() || (isSet(grant) && !grant.Equal(prior[oauthGrantAttr]))) {
 		return diags
 	}
-	diags.AddAttributeError(path.Root(c.OAuth.HostField), "Changing "+c.OAuth.HostField+" needs a new OAuth grant",
-		"The current grant was authorized for the previous "+c.OAuth.HostField+". Run Connect with "+c.DisplayName+" for the new one in the Streamkap UI, or run "+
-			c.connectSteps()+" Set oauth_grant_id to the new grant in the same apply.")
+	for _, field := range c.hostFields() {
+		host, before := values[field], prior[field]
+		if !isSet(host) || !isSet(before) || host.Equal(before) {
+			continue
+		}
+		diags.AddAttributeError(path.Root(field), "Changing "+field+" needs a new OAuth grant",
+			"The current grant was authorized for the previous "+field+". "+c.newGrantSteps(flow))
+	}
 	return diags
 }
 
@@ -309,19 +421,15 @@ func (c *apiSourceConfig) validateHostChange(values, prior map[string]attr.Value
 // recovery from a create whose response was lost), so the grant is the spent one, and sending it fails the update. A
 // grant that switches into OAuth, moves the host, or replaces one in state is new and still sent.
 func (c *apiSourceConfig) importedGrant(planned, prior map[string]attr.Value) bool {
-	if !c.OAuth.Enabled || !isSet(planned[oauthGrantAttr]) || !isUnset(prior[oauthGrantAttr]) {
+	if !c.OAuth.Enabled() || !isSet(planned[oauthGrantAttr]) || !isUnset(prior[oauthGrantAttr]) {
 		return false
 	}
-	if c.OAuth.AuthModeField != "" {
-		if mode, known := c.authMode(prior); !known || mode != c.OAuth.AuthModeValue {
-			return false
-		}
-		if mode, known := c.authMode(planned); !known || mode != c.OAuth.AuthModeValue {
-			return false
-		}
+	flow, ok := c.connectFlow(planned)
+	if before, priorOK := c.connectFlow(prior); !ok || !priorOK || before != flow {
+		return false
 	}
-	if c.OAuth.HostField != "" {
-		host, before := planned[c.OAuth.HostField], prior[c.OAuth.HostField]
+	for _, field := range c.hostFields() {
+		host, before := planned[field], prior[field]
 		if !isSet(host) || !isSet(before) || !host.Equal(before) {
 			return false
 		}
@@ -335,15 +443,20 @@ func (c *apiSourceConfig) grantFields() []string {
 	if c.OAuth.AuthModeField != "" {
 		fields = append(fields, c.OAuth.AuthModeField)
 	}
-	if c.OAuth.HostField != "" {
-		fields = append(fields, c.OAuth.HostField)
-	}
-	return fields
+	return append(fields, c.hostFields()...)
 }
 
-// connectSteps is the CLI handoff for an OAuth grant.
-func (c *apiSourceConfig) connectSteps() string {
-	return c.OAuth.ConnectCommand + ", open the returned authorize_url, then run `streamkap sources poll-source-oauth-grant " + c.Code + " --state <state>`."
+// newGrantSteps says how to get a new grant for flow and use it: the CLI
+// handoff, or the Streamkap UI for a flow whose Connect ends in a browser file
+// picker, which the CLI cannot run.
+func (c *apiSourceConfig) newGrantSteps(flow generated.APIOAuthFlow) string {
+	if flow.BrowserPicker {
+		return "With " + c.OAuth.AuthModeField + " = \"" + flow.AuthModeValue + "\", Connect with " + c.DisplayName +
+			" ends in a file picker that only the Streamkap UI runs: connect the source there and import it."
+	}
+	return "Run Connect with " + c.DisplayName + " in the Streamkap UI, or run " + flow.ConnectCommand +
+		", open the returned authorize_url, then run `streamkap sources poll-source-oauth-grant " + c.Code + " --state <state>`. " +
+		"Set oauth_grant_id to the returned grant and apply within 10 minutes."
 }
 
 // FilterRequestConfig shapes the config body to the API-source contract. A
@@ -436,6 +549,18 @@ var apiSources = []generated.APISource{
 	generated.SourceGoogleAnalyticsAPISource,
 	generated.SourceFacebookAdsAPISource,
 	generated.SourceGoogleAdsAPISource,
+	generated.SourceAdaAPISource,
+	generated.SourceCjAffiliateAPISource,
+	generated.SourceFreshdeskAPISource,
+	generated.SourceGoogleSearchConsoleAPISource,
+	generated.SourceGoogleSheetsAPISource,
+	generated.SourceInsideroneAPISource,
+	generated.SourcePendoAPISource,
+	generated.SourcePipedriveAPISource,
+	generated.SourceSalesforceCommerceAPISource,
+	generated.SourceSharepointAPISource,
+	generated.SourceShopifyAPISource,
+	generated.SourceTiktokAdsAPISource,
 }
 
 // IsAPISourceConnector reports whether connector is an API source's code. An API source has no pipeline: its
@@ -477,4 +602,34 @@ func NewFacebookAdsResource() resource.Resource {
 }
 func NewGoogleAdsResource() resource.Resource {
 	return newAPISource(generated.SourceGoogleAdsAPISource)
+}
+func NewAdaResource() resource.Resource { return newAPISource(generated.SourceAdaAPISource) }
+func NewCJAffiliateResource() resource.Resource {
+	return newAPISource(generated.SourceCjAffiliateAPISource)
+}
+func NewFreshdeskResource() resource.Resource {
+	return newAPISource(generated.SourceFreshdeskAPISource)
+}
+func NewGoogleSearchConsoleResource() resource.Resource {
+	return newAPISource(generated.SourceGoogleSearchConsoleAPISource)
+}
+func NewGoogleSheetsResource() resource.Resource {
+	return newAPISource(generated.SourceGoogleSheetsAPISource)
+}
+func NewInsiderOneResource() resource.Resource {
+	return newAPISource(generated.SourceInsideroneAPISource)
+}
+func NewPendoResource() resource.Resource { return newAPISource(generated.SourcePendoAPISource) }
+func NewPipedriveResource() resource.Resource {
+	return newAPISource(generated.SourcePipedriveAPISource)
+}
+func NewSalesforceCommerceResource() resource.Resource {
+	return newAPISource(generated.SourceSalesforceCommerceAPISource)
+}
+func NewSharePointResource() resource.Resource {
+	return newAPISource(generated.SourceSharepointAPISource)
+}
+func NewShopifyResource() resource.Resource { return newAPISource(generated.SourceShopifyAPISource) }
+func NewTikTokAdsResource() resource.Resource {
+	return newAPISource(generated.SourceTiktokAdsAPISource)
 }
