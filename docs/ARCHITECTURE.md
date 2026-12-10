@@ -15,17 +15,17 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │                      Resources                                   │
 ├──────────────────┬──────────────────┬──────────────────┬────────┤
-│  Sources (33)    │  Destinations(24)│  Transforms (7)  │ Other  │
+│  Sources (45)    │  Destinations(24)│  Transforms (7)  │ Other  │
 │  PostgreSQL      │  Snowflake       │  MapFilter       │Pipeline│
 │  MySQL, MongoDB  │  ClickHouse      │  Enrich          │ Topic  │
 │  DynamoDB        │  Databricks      │  EnrichAsync     │  Tag   │
 │  SQLServer       │  PostgreSQL, S3  │  SQLJoin         │        │
 │  KafkaDirect     │  Iceberg, Kafka  │  Rollup, FanOut  │        │
 │  Oracle, Redis   │  BigQuery, GCS   │  TopicRouter     │        │
-│  + 25 more...    │  + 15 more...    │                  │        │
+│  + 37 more...    │  + 15 more...    │                  │        │
 └──────────────────┴──────────────────┴──────────────────┴────────┘
 
-70 resources in total (33 sources + 24 destinations + 7 transforms + pipeline, topic, topic_destination, tag, kafka_user, client_credential) and 7 data sources.
+82 resources in total (45 sources + 24 destinations + 7 transforms + pipeline, topic, topic_destination, tag, kafka_user, client_credential) and 7 data sources.
 `internal/provider/provider.go` is the register of record — `Resources()` /
 `DataSources()`.
               │

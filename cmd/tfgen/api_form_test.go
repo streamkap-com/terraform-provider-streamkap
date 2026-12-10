@@ -248,7 +248,7 @@ func TestApplyAPIFormContractConditionalRequirements(t *testing.T) {
 	config := entries()
 	path := writeForm(t, `{"json_schema":{"properties":{`+properties+`},"allOf":[
 		{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"properties":{"client_id":{"minLength":1}},"required":["client_id"]},"else":{"required":["token"]}},
-		{"if":{"properties":{"resources":{"contains":{"const":"profiles"}}},"required":["resources"]},"then":{"required":["segment"]}},
+		{"if":{"properties":{"resources":{"contains":{"const":"profiles"}}},"required":["resources"]},"then":{"properties":{"segment":{"type":"integer","minimum":1,"maximum":9}},"required":["segment"]}},
 		{"if":{"properties":{"region":{"enum":["eu","us"]}}},"then":{"required":["token"]}},
 		{"if":{"properties":{"region":{"const":"eu"}},"required":["region"]},"then":{"required":["client_id"]}}]},"ui_schema":{}}`)
 	if err := applyAPIFormContract(config, "vendor", path); err != nil {
@@ -258,7 +258,7 @@ func TestApplyAPIFormContractConditionalRequirements(t *testing.T) {
 	want := []APIRequirement{
 		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"client"}},
 		{Field: "token", ConditionField: "auth_mode", ConditionValues: []string{"client"}, Otherwise: true},
-		{Field: "segment", ConditionField: "resources", ConditionValues: []string{"profiles"}, UnsetHolds: true},
+		{Field: "segment", ConditionField: "resources", ConditionValues: []string{"profiles"}, UnsetHolds: true, HasMinimum: true, Minimum: 1, HasMaximum: true, Maximum: 9},
 		{Field: "token", ConditionField: "region", ConditionValues: []string{"eu", "us"}, UnsetHolds: true},
 		{Field: "client_id", ConditionField: "region", ConditionValues: []string{"eu"}},
 	}
@@ -266,13 +266,17 @@ func TestApplyAPIFormContractConditionalRequirements(t *testing.T) {
 		t.Errorf("requirements = %#v", config.APIRequirements)
 	}
 	for name, rule := range map[string]string{
-		"two condition fields":   `{"if":{"properties":{"auth_mode":{"const":"client"},"token":{"const":"x"}}},"then":{"required":["client_id"]}}`,
-		"unknown keyword":        `{"if":{"properties":{"auth_mode":{"pattern":"c"}}},"then":{"required":["client_id"]}}`,
-		"branch keyword":         `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"anyOf":[{"required":["client_id"]}]}}`,
-		"undeclared field":       `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"required":["missing"]}}`,
-		"field not configurable": `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"required":["system"]}}`,
-		"if requires another":    `{"if":{"properties":{"auth_mode":{"const":"client"}},"required":["token"]},"then":{"required":["client_id"]}}`,
-		"no branch":              `{"if":{"properties":{"auth_mode":{"const":"client"}}}}`,
+		"two condition fields":    `{"if":{"properties":{"auth_mode":{"const":"client"},"token":{"const":"x"}}},"then":{"required":["client_id"]}}`,
+		"unknown keyword":         `{"if":{"properties":{"auth_mode":{"pattern":"c"}}},"then":{"required":["client_id"]}}`,
+		"branch keyword":          `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"anyOf":[{"required":["client_id"]}]}}`,
+		"undeclared field":        `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"required":["missing"]}}`,
+		"field not configurable":  `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"required":["system"]}}`,
+		"if requires another":     `{"if":{"properties":{"auth_mode":{"const":"client"}},"required":["token"]},"then":{"required":["client_id"]}}`,
+		"no branch":               `{"if":{"properties":{"auth_mode":{"const":"client"}}}}`,
+		"branch constraint":       `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"properties":{"client_id":{"pattern":"^c"}},"required":["client_id"]}}`,
+		"longer minLength":        `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"properties":{"client_id":{"minLength":5}},"required":["client_id"]}}`,
+		"bound on a string":       `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"properties":{"client_id":{"minimum":1}},"required":["client_id"]}}`,
+		"constraint not required": `{"if":{"properties":{"auth_mode":{"const":"client"}}},"then":{"properties":{"token":{"type":"string"}},"required":["client_id"]}}`,
 	} {
 		form := `{"json_schema":{"properties":{` + properties + `},"allOf":[` + rule + `]},"ui_schema":{}}`
 		if err := applyAPIFormContract(entries(), "vendor", writeForm(t, form)); err == nil {

@@ -150,13 +150,11 @@ func SourceTiktokAdsSchema() schema.Schema {
 			"environment": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "Production, or the sandbox ad account of your own developer app (for testing; TikTok serves it mock data at 1 request a second). Valid values: production, sandbox.",
-				MarkdownDescription: "Production, or the sandbox ad account of your own developer app (for testing; TikTok serves it mock data at 1 request a second). Valid values: `production`, `sandbox`.",
+				Description:         "Production, or the sandbox ad account of your own developer app (for testing; TikTok serves it mock data at 1 request a second). Defaults to \"production\". Valid values: production, sandbox.",
+				MarkdownDescription: "Production, or the sandbox ad account of your own developer app (for testing; TikTok serves it mock data at 1 request a second). Defaults to `production`. Valid values: `production`, `sandbox`.",
+				Default:             stringdefault.StaticString("production"),
 				Validators: []validator.String{
 					stringvalidator.OneOf("production", "sandbox"),
-				},
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"sandbox_timezone": schema.StringAttribute{
@@ -217,8 +215,8 @@ var SourceTiktokAdsAPISource = APISource{
 	},
 	Dependencies: []APIDependency{},
 	Requirements: []APIRequirement{
-		{Field: "access_token", ConditionField: "auth_mode", ConditionValues: []string{"streamkap_app"}, UnsetHolds: false, Otherwise: true},
-		{Field: "sandbox_timezone", ConditionField: "environment", ConditionValues: []string{"sandbox"}, UnsetHolds: false, Otherwise: false},
+		{Field: "access_token", ConditionField: "auth_mode", ConditionValues: []string{"streamkap_app"}, UnsetHolds: false, Otherwise: true, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "sandbox_timezone", ConditionField: "environment", ConditionValues: []string{"sandbox"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
 	},
 	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "access_token", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
 		{AuthModeValue: "streamkap_app", ConnectCommand: "`streamkap sources start-source-oauth-connect tiktok_ads`", BrowserPicker: false},

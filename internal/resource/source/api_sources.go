@@ -1,6 +1,8 @@
 package source
 
 import (
+	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/streamkap-com/terraform-provider-streamkap/internal/generated"
@@ -162,6 +165,7 @@ func (c *apiSourceConfig) ValidateConfiguration(model any, prior any) diag.Diagn
 		extra = append(extra, dependency.Requires...)
 	}
 	values := c.conditionValues(model, extra...)
+	c.fillSchemaDefaults(values)
 	if c.OAuth.Enabled() && prior == nil {
 		diags.Append(c.validateOAuthGrant(values, nil)...)
 	}
@@ -223,12 +227,70 @@ func (c *apiSourceConfig) ValidateConfiguration(model any, prior any) diag.Diagn
 	}
 	for _, requirement := range c.Requirements {
 		holds, reason, known := requirementHolds(requirement, values[requirement.ConditionField])
-		if known && holds && isUnset(values[requirement.Field]) && !missing[requirement.Field] {
+		if !known || !holds {
+			continue
+		}
+		if isUnset(values[requirement.Field]) && !missing[requirement.Field] {
 			missing[requirement.Field] = true
 			diags.AddAttributeError(path.Root(requirement.Field), "Missing API source value", requirement.Field+" is required when "+reason+".")
 		}
+		if number, ok := numberValue(values[requirement.Field]); ok {
+			if requirement.HasMinimum && number < requirement.Minimum {
+				diags.AddAttributeError(path.Root(requirement.Field), "API source value out of range",
+					fmt.Sprintf("%s must be at least %v when %s.", requirement.Field, requirement.Minimum, reason))
+			}
+			if requirement.HasMaximum && number > requirement.Maximum {
+				diags.AddAttributeError(path.Root(requirement.Field), "API source value out of range",
+					fmt.Sprintf("%s must be at most %v when %s.", requirement.Field, requirement.Maximum, reason))
+			}
+		}
 	}
 	return diags
+}
+
+// hasSchemaDefault reports whether an attribute has a schema default.
+func (c *apiSourceConfig) hasSchemaDefault(name string) bool {
+	switch attribute := c.GetSchema().Attributes[name].(type) {
+	case schema.StringAttribute:
+		return attribute.Default != nil
+	case schema.BoolAttribute:
+		return attribute.Default != nil
+	case schema.Int64Attribute:
+		return attribute.Default != nil
+	}
+	return false
+}
+
+// fillSchemaDefaults sets each null value to its attribute's schema default:
+// configuration leaves a defaulted attribute null, but the plan, and so the
+// request, carries the default (an unset SharePoint cloud is "global").
+func (c *apiSourceConfig) fillSchemaDefaults(values map[string]attr.Value) {
+	ctx := context.Background()
+	for name, value := range values {
+		if value == nil || !value.IsNull() {
+			continue
+		}
+		switch attribute := c.GetSchema().Attributes[name].(type) {
+		case schema.StringAttribute:
+			if attribute.Default != nil {
+				var response defaults.StringResponse
+				attribute.Default.DefaultString(ctx, defaults.StringRequest{}, &response)
+				values[name] = response.PlanValue
+			}
+		case schema.BoolAttribute:
+			if attribute.Default != nil {
+				var response defaults.BoolResponse
+				attribute.Default.DefaultBool(ctx, defaults.BoolRequest{}, &response)
+				values[name] = response.PlanValue
+			}
+		case schema.Int64Attribute:
+			if attribute.Default != nil {
+				var response defaults.Int64Response
+				attribute.Default.DefaultInt64(ctx, defaults.Int64Request{}, &response)
+				values[name] = response.PlanValue
+			}
+		}
+	}
 }
 
 // requirementHolds reports whether a requirement's rule requires its field for
@@ -242,15 +304,25 @@ func requirementHolds(requirement generated.APIRequirement, value attr.Value) (h
 	if !value.IsNull() {
 		matches = slices.ContainsFunc(conditionStrings(value), func(item string) bool { return slices.Contains(requirement.ConditionValues, item) })
 	}
-	verb := " is "
+	verb, negated := " is ", " is not "
 	if _, isList := value.(types.List); isList {
-		verb = " contains "
+		verb, negated = " contains ", " does not contain "
 	}
-	reason = requirement.ConditionField + verb + strings.Join(requirement.ConditionValues, " or ")
 	if requirement.Otherwise {
-		return !matches, "not " + reason, true
+		verb, matches = negated, !matches
 	}
-	return matches, reason, true
+	return matches, requirement.ConditionField + verb + strings.Join(requirement.ConditionValues, " or "), true
+}
+
+// numberValue is a known, set numeric value.
+func numberValue(value attr.Value) (float64, bool) {
+	switch v := value.(type) {
+	case types.Int64:
+		return float64(v.ValueInt64()), !v.IsNull() && !v.IsUnknown()
+	case types.Float64:
+		return v.ValueFloat64(), !v.IsNull() && !v.IsUnknown()
+	}
+	return 0, false
 }
 
 // conditionStrings is a condition field's value as strings: a list's items,
@@ -299,7 +371,9 @@ func (c *apiSourceConfig) PlanAdjustments(config any, state any) (unset []string
 	for _, condition := range c.Conditions {
 		show, value, known := shown(condition, values)
 		field := values[condition.Field]
-		if !known || field == nil || !field.IsNull() {
+		// A field with a schema default is planned that default, which the
+		// backend stores too.
+		if !known || field == nil || !field.IsNull() || c.hasSchemaDefault(condition.Field) {
 			continue
 		}
 		if !show && condition.ConditionField == c.OAuth.AuthModeField && c.isConnectMode(value) {

@@ -206,9 +206,9 @@ var SourceSharepointAPISource = APISource{
 	},
 	Dependencies: []APIDependency{},
 	Requirements: []APIRequirement{
-		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"app_secret"}, UnsetHolds: true, Otherwise: false},
-		{Field: "certificate", ConditionField: "auth_mode", ConditionValues: []string{"app_certificate"}, UnsetHolds: false, Otherwise: false},
-		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"delegated"}, UnsetHolds: false, Otherwise: false},
+		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"app_secret"}, UnsetHolds: true, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "certificate", ConditionField: "auth_mode", ConditionValues: []string{"app_certificate"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"delegated"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
 	},
 	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "app_secret", HostField: "tenant_id", HostScopeField: "cloud", Flows: []APIOAuthFlow{
 		{AuthModeValue: "delegated", ConnectCommand: "`streamkap sources start-source-oauth-connect sharepoint --environment <cloud>:<tenant_id> --body <file>`, the file holding your OAuth client's client_id and client_secret as JSON", BrowserPicker: false},

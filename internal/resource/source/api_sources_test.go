@@ -647,6 +647,12 @@ func TestAPISourceHostScopedGrant(t *testing.T) {
 		{"delegated cloud change", model("delegated", "global", "a"), model("delegated", "usgov", "a"), []string{"cloud"}},
 		{"app tenant change", model("app_secret", "global", "a"), model("app_secret", "global", "b"), nil},
 		{"unchanged", model("delegated", "global", "a"), model("delegated", "global", "a"), nil},
+		// An unset cloud is its default, global: leaving it out of the configuration moves the grant too.
+		{"delegated cloud removed", model("delegated", "usgov", "a"), func() *generated.SourceSharepointModel {
+			unset := model("delegated", "", "a")
+			unset.Cloud = types.StringNull()
+			return unset
+		}(), []string{"cloud"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := diagPaths(config.ValidateConfiguration(test.plan, test.prior)); !slices.Equal(got, test.want) {
@@ -688,6 +694,8 @@ func TestAPISourceConditionalRequirements(t *testing.T) {
 		{"insider default selection", insider, &generated.SourceInsideroneModel{Resources: types.ListNull(types.StringType)}, []string{"segment_id"}},
 		{"insider events", insider, &generated.SourceInsideroneModel{Resources: list("events")}, []string{"event_selection"}},
 		{"insider unknown selection", insider, &generated.SourceInsideroneModel{Resources: types.ListUnknown(types.StringType)}, nil},
+		{"insider segment below its minimum", insider, &generated.SourceInsideroneModel{Resources: list("profiles"), SegmentID: types.Int64Value(0)}, []string{"segment_id"}},
+		{"insider segment in range", insider, &generated.SourceInsideroneModel{Resources: list("profiles"), SegmentID: types.Int64Value(7)}, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := diagPaths(test.config.ValidateConfiguration(test.model, nil)); !slices.Equal(got, test.want) {

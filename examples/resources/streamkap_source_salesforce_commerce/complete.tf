@@ -30,12 +30,12 @@ resource "streamkap_source_salesforce_commerce" "example" {
   name            = "salesforce-commerce"
   short_code      = "kv7kzm78"
   organization_id = "f_ecom_zzte_053"
-  client_id       = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+  client_id       = "00000000-0000-0000-0000-000000000001"
   client_secret   = var.salesforce_commerce_client_secret
 
   # The Open Commerce API (OCAPI) client, for the resources read through it.
   # The three fields come together.
-  ocapi_client_id     = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"
+  ocapi_client_id     = "00000000-0000-0000-0000-000000000002"
   ocapi_client_secret = var.salesforce_commerce_ocapi_client_secret
   instance_hostname   = "abcd-001.dx.commercecloud.salesforce.com"
 

@@ -189,12 +189,12 @@ var SourceGoogleSheetsAPISource = APISource{
 	},
 	Dependencies: []APIDependency{},
 	Requirements: []APIRequirement{
-		{Field: "service_account_key", ConditionField: "auth_mode", ConditionValues: []string{"service_account"}, UnsetHolds: false, Otherwise: false},
-		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"oauth"}, UnsetHolds: false, Otherwise: false},
-		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"oauth"}, UnsetHolds: false, Otherwise: false},
-		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"refresh_token"}, UnsetHolds: false, Otherwise: false},
-		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"refresh_token"}, UnsetHolds: false, Otherwise: false},
-		{Field: "refresh_token", ConditionField: "auth_mode", ConditionValues: []string{"refresh_token"}, UnsetHolds: false, Otherwise: false},
+		{Field: "service_account_key", ConditionField: "auth_mode", ConditionValues: []string{"service_account"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"oauth"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"oauth"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"refresh_token"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"refresh_token"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "refresh_token", ConditionField: "auth_mode", ConditionValues: []string{"refresh_token"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
 	},
 	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
 		{AuthModeValue: "streamkap_app", ConnectCommand: "", BrowserPicker: true},

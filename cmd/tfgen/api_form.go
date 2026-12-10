@@ -261,11 +261,22 @@ func (oauth APIOAuth) connectMode(mode string) bool {
 	return slices.ContainsFunc(oauth.Flows, func(flow APIOAuthFlow) bool { return flow.AuthModeValue == mode })
 }
 
-// requirementBranch is the then or else of an allOf rule. Its properties only
-// restate the required fields' own constraints, which the backend checks.
+// requirementBranch is the then or else of an allOf rule: the fields it
+// requires, and constraints on them while it applies.
 type requirementBranch struct {
-	Required   []string                   `json:"required"`
-	Properties map[string]json.RawMessage `json:"properties"`
+	Required   []string                       `json:"required"`
+	Properties map[string]requirementBoundary `json:"properties"`
+}
+
+// requirementBoundary is what a branch may say about a field it requires: its
+// type, which the attribute's own type already fixes; a minLength of 1, which
+// the required check already enforces, since an empty string counts as unset;
+// and bounds, which the plan checks. Any other keyword stops generation.
+type requirementBoundary struct {
+	Type      string   `json:"type"`
+	MinLength *int     `json:"minLength"`
+	Minimum   *float64 `json:"minimum"`
+	Maximum   *float64 `json:"maximum"`
 }
 
 // requirements reads the json_schema allOf rules, each an if on one field
@@ -327,12 +338,30 @@ func (form *apiFormContract) requirements(config *ConnectorConfig) ([]APIRequire
 			if err := strictUnmarshal(rule[branch], &requires); err != nil || len(requires.Required) == 0 {
 				return nil, fmt.Errorf("allOf[%d] %s must only require fields (%v)", i, branch, err)
 			}
+			for name, boundary := range requires.Properties {
+				if !slices.Contains(requires.Required, name) {
+					return nil, fmt.Errorf("allOf[%d] %s constrains %q without requiring it", i, branch, name)
+				}
+				if (boundary.Minimum != nil || boundary.Maximum != nil) && config.GetEntryByName(name).TerraformType() != TerraformTypeInt64 {
+					return nil, fmt.Errorf("allOf[%d] %s bounds %q, which is not a number", i, branch, name)
+				}
+				if boundary.MinLength != nil && *boundary.MinLength != 1 {
+					return nil, fmt.Errorf("allOf[%d] %s sets minLength %d on %q; only 1 (not empty) is supported", i, branch, *boundary.MinLength, name)
+				}
+			}
 			for _, name := range requires.Required {
 				if !configurable(name) {
 					return nil, fmt.Errorf("allOf[%d] %s requires %q, which is not a configurable attribute", i, branch, name)
 				}
-				requirements = append(requirements, APIRequirement{Field: name, ConditionField: field, ConditionValues: values,
-					UnsetHolds: unsetHolds, Otherwise: branch == "else"})
+				requirement := APIRequirement{Field: name, ConditionField: field, ConditionValues: values,
+					UnsetHolds: unsetHolds, Otherwise: branch == "else"}
+				if boundary := requires.Properties[name]; boundary.Minimum != nil {
+					requirement.HasMinimum, requirement.Minimum = true, *boundary.Minimum
+				}
+				if boundary := requires.Properties[name]; boundary.Maximum != nil {
+					requirement.HasMaximum, requirement.Maximum = true, *boundary.Maximum
+				}
+				requirements = append(requirements, requirement)
 			}
 		}
 	}

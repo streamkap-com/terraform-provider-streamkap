@@ -184,8 +184,8 @@ var SourceInsideroneAPISource = APISource{
 	Conditions:    []APICondition{},
 	Dependencies:  []APIDependency{},
 	Requirements: []APIRequirement{
-		{Field: "segment_id", ConditionField: "resources", ConditionValues: []string{"profiles"}, UnsetHolds: true, Otherwise: false},
-		{Field: "event_selection", ConditionField: "resources", ConditionValues: []string{"events"}, UnsetHolds: false, Otherwise: false},
+		{Field: "segment_id", ConditionField: "resources", ConditionValues: []string{"profiles"}, UnsetHolds: true, Otherwise: false, HasMinimum: true, Minimum: 1, HasMaximum: false, Maximum: 0},
+		{Field: "event_selection", ConditionField: "resources", ConditionValues: []string{"events"}, UnsetHolds: false, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
 	},
 	OAuth: APIOAuth{AuthModeField: "", AuthModeDefault: "", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{}},
 }

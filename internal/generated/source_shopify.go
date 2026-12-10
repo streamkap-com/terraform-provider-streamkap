@@ -186,9 +186,9 @@ var SourceShopifyAPISource = APISource{
 	},
 	Dependencies: []APIDependency{},
 	Requirements: []APIRequirement{
-		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"client_credentials"}, UnsetHolds: true, Otherwise: false},
-		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"client_credentials"}, UnsetHolds: true, Otherwise: false},
-		{Field: "access_token", ConditionField: "auth_mode", ConditionValues: []string{"client_credentials"}, UnsetHolds: true, Otherwise: true},
+		{Field: "client_id", ConditionField: "auth_mode", ConditionValues: []string{"client_credentials"}, UnsetHolds: true, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "client_secret", ConditionField: "auth_mode", ConditionValues: []string{"client_credentials"}, UnsetHolds: true, Otherwise: false, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
+		{Field: "access_token", ConditionField: "auth_mode", ConditionValues: []string{"client_credentials"}, UnsetHolds: true, Otherwise: true, HasMinimum: false, Minimum: 0, HasMaximum: false, Maximum: 0},
 	},
 	OAuth: APIOAuth{AuthModeField: "", AuthModeDefault: "", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{}},
 }

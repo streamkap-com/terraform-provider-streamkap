@@ -122,6 +122,11 @@ type APIRequirement struct {
 	ConditionValues []string
 	UnsetHolds      bool
 	Otherwise       bool
+	// Minimum and Maximum bound a numeric Field while the rule applies.
+	HasMinimum bool
+	Minimum    float64
+	HasMaximum bool
+	Maximum    float64
 }
 
 // APIOAuth describes a vendor's Connect (OAuth) flows. Flows with no
