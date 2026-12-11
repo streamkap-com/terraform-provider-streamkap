@@ -1756,7 +1756,7 @@ func connectorStatusDescription(subject string, apiSource, markdown bool) string
 	}
 	text := "Current status of the " + subject + ". Refreshed on each plan/apply. Values: " + list(values) + "."
 	if apiSource {
-		text += " Throttled means the vendor's rate limit or quota is used up; the source resumes by itself once it resets."
+		text += " Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets."
 	}
-	return text + " While a change is still being applied, it reports the pending action instead: " + list(pending) + "."
+	return text + " A refresh while a change is still being applied can report the pending action instead: " + list(pending) + "."
 }

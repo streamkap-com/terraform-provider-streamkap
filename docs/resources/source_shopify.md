@@ -119,7 +119,7 @@ output "shopify_source_id" {
 ### Read-Only
 
 - `connector` (String) Connector type
-- `connector_status` (String) Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up; the source resumes by itself once it resets. While a change is still being applied, it reports the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.
+- `connector_status` (String) Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.
 - `id` (String) Unique identifier for the source
 - `kc_cluster_id` (String) API source cluster selected by Streamkap.
 

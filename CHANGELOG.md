@@ -51,9 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `google.golang.org/grpc`, `google.golang.org/protobuf` and others) to their
   latest releases.
 - `connector_status` documents every value the API reports: `Throttled` on
-  API sources (the vendor's rate limit or quota is used up; it clears by
-  itself), and the `Pending*` states shown while a change is still being
-  applied.
+  API sources (the vendor's rate limit or quota is used up, or the source
+  reached its quota threshold; it clears by itself), and the `Pending*` states
+  a refresh can show while a change is still being applied.
 
 ## [3.3.0] - 2026-12-03
 
