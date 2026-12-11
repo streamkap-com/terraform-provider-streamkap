@@ -115,8 +115,8 @@ func SourceSupabaseSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown.",
-				MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`.",
+				Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Optional:            true,

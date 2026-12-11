@@ -15,25 +15,29 @@ import (
 )
 
 func init() {
+	// Dependencies run before the sweeper that lists them. Pipelines go first: the backend refuses to
+	// delete a source, destination or transform a pipeline still uses.
+	resource.AddTestSweepers("streamkap_pipeline", &resource.Sweeper{
+		Name: "streamkap_pipeline",
+		F:    sweepPipelines,
+	})
+
 	resource.AddTestSweepers("streamkap_source", &resource.Sweeper{
-		Name: "streamkap_source",
-		F:    sweepSources,
+		Name:         "streamkap_source",
+		F:            sweepSources,
+		Dependencies: []string{"streamkap_pipeline"},
 	})
 
 	resource.AddTestSweepers("streamkap_destination", &resource.Sweeper{
-		Name: "streamkap_destination",
-		F:    sweepDestinations,
+		Name:         "streamkap_destination",
+		F:            sweepDestinations,
+		Dependencies: []string{"streamkap_pipeline"},
 	})
 
 	resource.AddTestSweepers("streamkap_transform", &resource.Sweeper{
-		Name: "streamkap_transform",
-		F:    sweepTransforms,
-	})
-
-	resource.AddTestSweepers("streamkap_pipeline", &resource.Sweeper{
-		Name:         "streamkap_pipeline",
-		F:            sweepPipelines,
-		Dependencies: []string{"streamkap_source", "streamkap_destination", "streamkap_transform"},
+		Name:         "streamkap_transform",
+		F:            sweepTransforms,
+		Dependencies: []string{"streamkap_pipeline"},
 	})
 
 	resource.AddTestSweepers("streamkap_kafka_user", &resource.Sweeper{
