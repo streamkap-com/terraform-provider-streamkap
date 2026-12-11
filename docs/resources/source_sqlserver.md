@@ -199,6 +199,7 @@ resource "streamkap_source_sqlserver" "example-source-sqlserver-entra" {
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `database_port` (Number) SQL Server Port. For example, 1433. Defaults to `1433`.
+- `database_sqlserver_agent_status_query` (String) Optional. Replaces the query the connector runs to check whether SQL Server Agent is running. Leave empty to use the built-in query, which reads sys.dm_server_services. The query must return one row with 1 (running) or 0 (stopped). #db is replaced with the database name.
 - `database_user` (String) Username to access the database. Required in SQL auth mode; hidden in Entra Service Principal mode.
 - `heartbeat_data_collection_schema_or_database` (String) Optional. The schema containing a 'streamkap_heartbeat' table — providing this enables source-table heartbeat mode, which writes to the table on each beat to keep the source transaction log active. Leave blank for Kafka-only heartbeat (no table or write grant required). See the Streamkap documentation for table setup.
 - `heartbeat_enabled` (Boolean) When enabled, the connector emits a periodic heartbeat to a Kafka topic — this keeps the poll loop active and offsets advancing on low-traffic sources, preventing replication-slot/log lag and false-positive health alerts. To also write to a 'streamkap_heartbeat' table in the source database (keeps the source transaction log moving), set 'Heartbeat Table Schema' below; leave it blank for Kafka-only mode. Defaults to `true`.
@@ -218,6 +219,7 @@ resource "streamkap_source_sqlserver" "example-source-sqlserver-entra" {
 - `ssh_port` (Number) Port of your SSH server. Defaults to `22`.
 - `ssh_public_key` (String) Public key to add to SSH server
 - `ssh_user` (String) User that allows Streamkap to connect to SSH server. Defaults to `streamkap`.
+- `stream_empty_tables` (Boolean) Emit a schema-bearing delete for empty tables after a parallel snapshot, creating Snowflake tables and Dynamic Tables. Enable only for timestamp-deduplicated destinations, not hard-delete sinks. Defaults to `false`.
 - `streamkap_snapshot_chunk_size_bytes` (Number) Target byte size for one chunk SELECT. Drives LIMIT = ceil(chunk.size.bytes / avg_row_size). Defaults to `524288`.
 - `streamkap_snapshot_max_split_size_bytes` (Number) A table with an estimated size greater than max split size will trigger intra-table paralelism. Table will be split into max.split.size.bytes parts and the parts will be processed in parallel. Defaults to `53687091200`.
 - `streamkap_snapshot_parallelism` (Number) How many parallel chunk requests to send to the source DB. Defaults to `1`.

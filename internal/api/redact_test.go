@@ -88,6 +88,18 @@ func TestRedactSensitiveJSON_MasksKnownSecretKeys(t *testing.T) {
 			bad: []string{"wh-secret", "MIIEv", `"pw"`, "Bearer t"},
 		},
 		{
+			// API sources carry a client certificate (SharePoint) and an
+			// integration key (Pendo) under names none of the other patterns cover.
+			name: "certificate and integration key",
+			in:   `{"config":{"certificate":"MIIKcert","integration_key":"pendo-key","integration.key":"dotted-key"}}`,
+			want: []string{
+				`"certificate":"***REDACTED***"`,
+				`"integration_key":"***REDACTED***"`,
+				`"integration.key":"***REDACTED***"`,
+			},
+			bad: []string{"MIIKcert", "pendo-key", "dotted-key"},
+		},
+		{
 			name: "dotted names do not over-redact plain identifiers",
 			in:   `{"config":{"database.hostname":"db.example.com","topic.prefix":"tp"}}`,
 			want: []string{`"database.hostname":"db.example.com"`, `"topic.prefix":"tp"`},

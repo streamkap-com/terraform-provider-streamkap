@@ -117,8 +117,8 @@ func SourceGoogleAdsSchema() schema.Schema {
 			"resources": schema.ListAttribute{
 				Required:            true,
 				ElementType:         types.StringType,
-				Description:         "Google Ads objects and daily reports to sync, each to its own topic; select custom_<name> for each query in Custom queries (custom_queries). Each uses Google Ads API operations from your Cloud project's daily limit, about 360 a day per account for the default set. Requires at least one item.",
-				MarkdownDescription: "Google Ads objects and daily reports to sync, each to its own topic; select custom_<name> for each query in Custom queries (custom_queries). Each uses Google Ads API operations from your Cloud project's daily limit, about 360 a day per account for the default set. Requires at least one item.",
+				Description:         "Google Ads objects and daily reports to sync, each to its own topic; select custom_<name> for each query in Custom queries. Each uses Google Ads API operations from your Cloud project's daily limit, about 360 a day per account for the default set. Requires at least one item.",
+				MarkdownDescription: "Google Ads objects and daily reports to sync, each to its own topic; select custom_<name> for each query in Custom queries. Each uses Google Ads API operations from your Cloud project's daily limit, about 360 a day per account for the default set. Requires at least one item.",
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
 				},
@@ -254,5 +254,8 @@ var SourceGoogleAdsAPISource = APISource{
 		{Field: "service_account_key", ConditionField: "auth_mode", ConditionValues: []string{"service_account"}, ConditionDefault: "", Required: true},
 	},
 	Dependencies: []APIDependency{},
-	OAuth:        APIOAuth{Enabled: true, AuthModeField: "auth_mode", AuthModeValue: "oauth", AuthModeDefault: "", ConnectCommand: "`streamkap sources start-source-oauth-connect google_ads --body <file>`, the file holding your OAuth client's client_id and client_secret as JSON", HostField: ""},
+	Requirements: []APIRequirement{},
+	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
+		{AuthModeValue: "oauth", ConnectCommand: "`streamkap sources start-source-oauth-connect google_ads --body <file>`, the file holding your OAuth client's client_id and client_secret as JSON", BrowserPicker: false},
+	}},
 }

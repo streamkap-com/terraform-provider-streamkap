@@ -292,6 +292,7 @@ type TemplateData struct {
 	APISource         bool
 	APIConditions     []APICondition
 	APIDependencies   []APIDependency
+	APIRequirements   []APIRequirement
 	APIOAuth          APIOAuth
 	APIAuthModeField  string
 	ModelName         string // e.g., "SourcePostgresqlModel"
@@ -427,6 +428,7 @@ func (g *Generator) prepareTemplateData(config *ConnectorConfig, connectorCode s
 		APISource:         config.APISource,
 		APIConditions:     config.APIConditions,
 		APIDependencies:   config.APIDependencies,
+		APIRequirements:   config.APIRequirements,
 		APIOAuth:          config.APIOAuth,
 		APIAuthModeField:  config.APIAuthModeField,
 		ModelName:         entityTypeCap + connectorCodeCap + "Model",
@@ -1193,9 +1195,12 @@ func (g *Generator) entryToFieldData(entry *ConfigEntry) FieldData {
 		// value when the configuration it is derived from changes.
 		field.Optional = true
 		field.Computed = true
-	} else if entry.APIFormShow {
+	} else if entry.APIFormShow && !entry.HasDefault() {
 		// Shown only for one auth mode or toggle, so it is routinely unset.
 		// Without UseStateForUnknown every unrelated update replans it unknown.
+		// One with a form default (TikTok environment) takes the HasDefault
+		// branch below: the backend stores that default in every mode, so the
+		// plan must carry it whenever the configuration leaves the field out.
 		field.Optional = true
 		field.Computed = true
 		field.NeedsPlanMod = true
@@ -1721,7 +1726,16 @@ var {{ .EntityTypeCap }}{{ .ConnectorCodeCap }}APISource = APISource{
 		{Field: {{ printf "%q" .Field }}, Requires: []string{ {{- range $i, $v := .Requires }}{{ if $i }}, {{ end }}{{ printf "%q" $v }}{{ end -}} }},
 {{- end }}
 	},
-	OAuth: APIOAuth{Enabled: {{ .APIOAuth.Enabled }}, AuthModeField: {{ printf "%q" .APIOAuth.AuthModeField }}, AuthModeValue: {{ printf "%q" .APIOAuth.AuthModeValue }}, AuthModeDefault: {{ printf "%q" .APIOAuth.AuthModeDefault }}, ConnectCommand: {{ printf "%q" .APIOAuth.ConnectCommand }}, HostField: {{ printf "%q" .APIOAuth.HostField }}},
+	Requirements: []APIRequirement{
+{{- range .APIRequirements }}
+		{Field: {{ printf "%q" .Field }}, ConditionField: {{ printf "%q" .ConditionField }}, ConditionValues: []string{ {{- range $i, $v := .ConditionValues }}{{ if $i }}, {{ end }}{{ printf "%q" $v }}{{ end -}} }, UnsetHolds: {{ .UnsetHolds }}, Otherwise: {{ .Otherwise }}, HasMinimum: {{ .HasMinimum }}, Minimum: {{ .Minimum }}, HasMaximum: {{ .HasMaximum }}, Maximum: {{ .Maximum }}},
+{{- end }}
+	},
+	OAuth: APIOAuth{AuthModeField: {{ printf "%q" .APIOAuth.AuthModeField }}, AuthModeDefault: {{ printf "%q" .APIOAuth.AuthModeDefault }}, HostField: {{ printf "%q" .APIOAuth.HostField }}, HostScopeField: {{ printf "%q" .APIOAuth.HostScopeField }}, Flows: []APIOAuthFlow{
+{{- range .APIOAuth.Flows }}
+		{AuthModeValue: {{ printf "%q" .AuthModeValue }}, ConnectCommand: {{ printf "%q" .ConnectCommand }}, BrowserPicker: {{ .BrowserPicker }}},
+{{- end }}
+	}},
 }
 {{- end }}
 `
