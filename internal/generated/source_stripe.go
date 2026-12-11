@@ -64,8 +64,8 @@ func SourceStripeSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
-				MarkdownDescription: "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
+				Description:         "Current status of the API source. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Throttled, Starting, Unassigned, Unknown. Throttled means the vendor's rate limit or quota is used up; the source resumes by itself once it resets. While a change is still being applied, it reports the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up; the source resumes by itself once it resets. While a change is still being applied, it reports the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Computed:            true,

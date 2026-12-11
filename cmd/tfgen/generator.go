@@ -970,14 +970,14 @@ func (g *Generator) commonFields() []FieldData {
 			TfAttrName:          "connector_status",
 			SchemaAttrType:      "schema.StringAttribute",
 			Computed:            true,
-			Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown.",
-			MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`.",
+			Description:         connectorStatusDescription("connector", false, false),
+			MarkdownDescription: connectorStatusDescription("connector", false, true),
 			NeedsPlanMod:        false, // Status is volatile — always read fresh from API
 			APIFieldName:        "",    // ConnectorStatus is handled separately
 		}
 		if g.apiSource {
-			status.Description = "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply."
-			status.MarkdownDescription = status.Description
+			status.Description = connectorStatusDescription("API source", true, false)
+			status.MarkdownDescription = connectorStatusDescription("API source", true, true)
 		}
 		fields = append(fields, status)
 		cluster := FieldData{
@@ -1739,3 +1739,24 @@ var {{ .EntityTypeCap }}{{ .ConnectorCodeCap }}APISource = APISource{
 }
 {{- end }}
 `
+
+// connectorStatusDescription lists the values the backend reports as connector_status. While a change made
+// with wait=false is still being applied, the backend reports the pending desired state instead of the live one.
+func connectorStatusDescription(subject string, apiSource, markdown bool) string {
+	values := []string{"Active", "Paused", "Stopped", "Broken", "Starting", "Unassigned", "Unknown"}
+	if apiSource {
+		values = slices.Insert(values, 4, "Throttled")
+	}
+	pending := []string{"Pending", "Pending Update", "Pending Delete", "Pending Stop", "Pending Pause", "Pending Resume", "Pending Restart"}
+	list := func(vs []string) string {
+		if !markdown {
+			return strings.Join(vs, ", ")
+		}
+		return "`" + strings.Join(vs, "`, `") + "`"
+	}
+	text := "Current status of the " + subject + ". Refreshed on each plan/apply. Values: " + list(values) + "."
+	if apiSource {
+		text += " Throttled means the vendor's rate limit or quota is used up; the source resumes by itself once it resets."
+	}
+	return text + " While a change is still being applied, it reports the pending action instead: " + list(pending) + "."
+}

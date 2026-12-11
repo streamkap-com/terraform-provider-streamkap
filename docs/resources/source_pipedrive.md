@@ -90,7 +90,7 @@ output "pipedrive_source_id" {
 ### Read-Only
 
 - `connector` (String) Connector type
-- `connector_status` (String) Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.
+- `connector_status` (String) Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up; the source resumes by itself once it resets. While a change is still being applied, it reports the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.
 - `id` (String) Unique identifier for the source
 - `kc_cluster_id` (String) API source cluster selected by Streamkap.
 
