@@ -115,7 +115,9 @@ output "example_destination_bigquery" {
 - `custom_clustering_fields` (String) Optional comma-separated list of fields to cluster the table by (max 4).
 - `custom_partition_expiration_days` (String) Optional. Automatically delete partitions older than this many days from tables this destination creates. Leave blank to keep all partitions. Ignored when Time Partitioning is NONE.
 - `custom_partition_field` (String) Optional record field to partition by. Leave blank for ingestion-time partitioning.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the destination is created replaces the destination.
+
+Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
 
 **Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.

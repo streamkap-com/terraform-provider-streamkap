@@ -137,7 +137,9 @@ output "example-source-s3" {
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `csv_has_headers` (Boolean) When enabled, treat the first row of each CSV file as column names. When disabled, columns are auto-generated as column1, column2, ... Defaults to `true`.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source.
+
+Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
 
 **Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `format` (String) The input file format. Defaults to `json`. Valid values: `json`, `csv`, `avro`.

@@ -128,7 +128,9 @@ output "example-source-elasticsearch" {
 - `es_port` (Number) Port for ElasticSearch HTTP/HTTPS REST API. For example, 443 or 9200. Defaults to `443`.
 - `es_query_filter` (String) Optional ElasticSearch query, written as a JSON object, limiting which documents are read. Leave empty to read every document in the index.
 - `es_scheme` (String) ElasticSearch protocol (http/https). Defaults to `https`. Valid values: `http`, `https`.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source.
+
+Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
 
 **Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `http_auth` (String) Type of Authentication. Defaults to `Basic`. Valid values: `None`, `Basic`.
