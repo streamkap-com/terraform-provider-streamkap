@@ -107,6 +107,11 @@ output "example-destination-databricks" {
 - `consumer_wait_time_for_larger_batch_ms` (String) Controls how long the connector waits to accumulate a larger batch before writing to Databricks. Higher values = larger batches = better throughput and fewer MERGE INTOs, but higher latency. Defaults to `10000`. Valid values: `500`, `5000`, `10000`, `20000`, `30000`, `60000`, `120000`, `180000`, `240000`, `300000`.
 - `databricks_catalog` (String) The name of the Databricks catalog to use. Defaults to `hive_metastore`.
 - `databricks_stage_path` (String) Unity Catalog volume used to stage data files, for example /Volumes/my_catalog/my_schema/my_volume/. Leave blank to stage on DBFS root, which is unavailable in workspaces created after Databricks disabled it.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the destination is created replaces the destination.
+
+Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
+
+**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `hard_delete` (Boolean) Specifies whether the connector processes DELETE or tombstone events and removes the corresponding row from the database. Defaults to `false`.
 - `ingestion_mode` (String) Upsert or append modes are available. Defaults to `upsert`. Valid values: `upsert`, `append`.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.

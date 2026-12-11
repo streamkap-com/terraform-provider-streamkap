@@ -85,6 +85,13 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "jsontypes.NormalizedType"
+    },
     "heartbeat_data_collection_schema_or_database": {
       "required": false,
       "optional": true,

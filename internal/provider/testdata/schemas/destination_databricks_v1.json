@@ -57,6 +57,13 @@
       "sensitive": true,
       "type": "basetypes.StringType"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "jsontypes.NormalizedType"
+    },
     "hard_delete": {
       "required": false,
       "optional": true,

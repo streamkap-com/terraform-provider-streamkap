@@ -20,6 +20,9 @@ type StreamkapAPI interface {
 	GetAccessToken(ctx context.Context, clientID, secret string) (*Token, error)
 	SetToken(token *Token)
 
+	// Connector settings the caller's service accepts
+	ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]ConnectorSetting, error)
+
 	//Source APIs
 	CreateSource(ctx context.Context, reqPayload Source) (*Source, error)
 	UpdateSource(ctx context.Context, sourceID string, reqPayload Source) (*Source, error)
@@ -270,6 +273,12 @@ type streamkapAPI struct {
 	// request 401s at once, and without this they would all hit the auth
 	// endpoint simultaneously.
 	renewMu sync.Mutex
+
+	// settings caches ConnectorSettings answers for the life of the client: a
+	// plan asks once per resource, and a service's settings do not change
+	// while it runs.
+	settingsMu sync.Mutex
+	settings   map[string]map[string]ConnectorSetting
 
 	// retryCfg is DefaultRetryConfig() in production. Tests shrink the delays so
 	// they exercise the retry path without sleeping through a real backoff.

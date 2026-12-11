@@ -3,6 +3,7 @@
 package generated
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -67,6 +68,8 @@ type SourceMongodbModel struct {
 	TransformsRecordsFilterValues                    types.String   `tfsdk:"transforms_records_filter_values"`
 	TransformsRecordsFilterNegateCondition           types.Bool     `tfsdk:"transforms_records_filter_negate_condition"`
 	Timeouts                                         timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig jsontypes.Normalized `tfsdk:"extra_config"`
 }
 
 // SourceMongodbSchema returns the Terraform schema for the mongodb source.
@@ -120,6 +123,13 @@ func SourceMongodbSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				CustomType:          jsontypes.NormalizedType{},
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source. This value is sensitive: it will not appear in CLI output, and its string values are masked in debug logs. So a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source.\n\nBecause the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.\n\n**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.",
 			},
 			"mongodb_connection_string": schema.StringAttribute{
 				Required:            true,

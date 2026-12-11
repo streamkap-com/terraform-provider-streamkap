@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Iceberg destination: default and per-table partitioning.
   - Databricks destination: `databricks_stage_path`.
   - Azure Blob destination: `azblob_blob_overwrite`.
+- `extra_config` on every source and destination except the API sources: a
+  sensitive JSON object of connector settings, keyed by API setting name, for
+  settings your Streamkap service accepts but that have no attribute of their
+  own. Numbers and booleans keep their JSON types. The plan fails for a key an
+  attribute already sets and for a key your service does not accept. Removing a
+  key from `extra_config` clears that setting; a refresh reads back only the
+  keys you configured.
 
 ### Security
 - Built with Go 1.27.5, which includes upstream standard-library security fixes.
