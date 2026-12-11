@@ -127,6 +127,13 @@ func TestIssue80_OptionalFieldsArePlanStable(t *testing.T) {
 				if issue82MapOverrideFields[f.name+"."+name] {
 					continue
 				}
+				// The backend never backfills extra_config: Create and Update
+				// store it as planned and Read refreshes only the keys it holds
+				// (connector/extra_config.go). Computed would also keep a
+				// removed value alive in the plan.
+				if name == "extra_config" {
+					continue
+				}
 				t.Errorf("%s.%s is Optional but not Computed — exposes issue-#80 "+
 					"inconsistent-result-after-apply when the backend dynamically backfills this field",
 					f.name, name)

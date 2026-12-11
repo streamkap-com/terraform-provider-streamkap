@@ -43,6 +43,13 @@
       "sensitive": false,
       "type": "basetypes.Int64Type"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "jsontypes.NormalizedType"
+    },
     "file_name_template": {
       "required": false,
       "optional": true,

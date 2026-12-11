@@ -115,6 +115,9 @@ output "example_destination_bigquery" {
 - `custom_clustering_fields` (String) Optional comma-separated list of fields to cluster the table by (max 4).
 - `custom_partition_expiration_days` (String) Optional. Automatically delete partitions older than this many days from tables this destination creates. Leave blank to keep all partitions. Ignored when Time Partitioning is NONE.
 - `custom_partition_field` (String) Optional record field to partition by. Leave blank for ingestion-time partitioning.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.
 - `preserve_null_values` (Boolean) When enabled, preserves NULL values from the source database instead of replacing them with schema default values. Enable this if you need to distinguish between explicit NULLs and default values. Defaults to `false`.
 - `quote_identifiers` (Boolean) Whether to quote identifiers in SQL statements. Defaults to `true`.

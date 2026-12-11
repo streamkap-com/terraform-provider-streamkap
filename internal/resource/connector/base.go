@@ -264,6 +264,10 @@ func (r *BaseConnectorResource) ModifyPlan(ctx context.Context, req resource.Mod
 			return
 		}
 	}
+	resp.Diagnostics.Append(r.validateExtraConfig(ctx, model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	s := r.config.GetSchema()
 	if adjusts {
 		plan := func(name string, value attr.Value, err error) {
@@ -637,7 +641,9 @@ func (r *BaseConnectorResource) Read(ctx context.Context, req resource.ReadReque
 	r.setStringField(model, "ConnectorStatus", connectorStatus)
 	r.setStringField(model, "KcClusterId", kcClusterId)
 	r.setStringSliceField(model, "Tags", normalizeTagsResponse(priorTags, responseTags))
+	configuredExtra := extraConfigOf(model)
 	r.configMapToModel(ctx, responseConfig, model)
+	setExtraConfig(model, refreshExtraConfig(configuredExtra, responseConfig))
 	shared.FillNullFields(model, priorSecrets)
 	shared.FillNullFields(model, priorDefaults)
 	if r.keepsConfiguredForm() {
@@ -728,6 +734,10 @@ func (r *BaseConnectorResource) Update(ctx context.Context, req resource.UpdateR
 			return
 		}
 		filter.FilterRequestConfig(configMap, model, prior)
+	}
+	resp.Diagnostics.Append(r.clearDroppedExtraConfig(ctx, configMap, req.State)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("Updating %s %s with ID: %s", r.config.GetConnectorType(), r.config.GetConnectorCode(), id))
@@ -935,6 +945,10 @@ func (r *BaseConnectorResource) modelToConfigMap(ctx context.Context, model any)
 				}
 			}
 		}
+	}
+
+	if err := r.addExtraConfig(configMap, model); err != nil {
+		return nil, err
 	}
 
 	return configMap, nil
@@ -1418,6 +1432,9 @@ func withSentSecrets(ctx context.Context, secrets map[string]attr.Value) context
 		if s, ok := value.(types.String); ok && !s.IsNull() && !s.IsUnknown() {
 			values = append(values, s.ValueString())
 		}
+	}
+	if extra, ok := secrets[extraConfigAttr].(jsontypes.Normalized); ok {
+		values = append(values, extraConfigStrings(extra)...)
 	}
 	return api.WithSentSecrets(ctx, values...)
 }

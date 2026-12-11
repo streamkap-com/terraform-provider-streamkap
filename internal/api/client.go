@@ -20,6 +20,9 @@ type StreamkapAPI interface {
 	GetAccessToken(ctx context.Context, clientID, secret string) (*Token, error)
 	SetToken(token *Token)
 
+	// Connector settings the caller's service accepts
+	ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]bool, error)
+
 	//Source APIs
 	CreateSource(ctx context.Context, reqPayload Source) (*Source, error)
 	UpdateSource(ctx context.Context, sourceID string, reqPayload Source) (*Source, error)

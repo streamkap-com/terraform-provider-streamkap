@@ -140,6 +140,9 @@ output "s3_destination_id" {
 - `aws_sts_role_arn` (String) ARN of the IAM role Streamkap should assume to write to your S3 bucket (e.g. arn:aws:iam::<your-account-id>:role/<role-name>). The role's trust policy must allow the Streamkap account to assume it.
 - `aws_sts_role_external_id` (String) The External ID configured in your role's trust-policy condition. Streamkap passes this value verbatim when assuming the role.
 - `consumer_override_max_poll_records` (Number) The maximum number of records returned in a single call to poll(). Defaults to `10000`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `file_compression_type` (String) Compression type for files written to S3. Defaults to `gzip`. Valid values: `none`, `gzip`, `snappy`, `zstd`.
 - `file_max_records` (Number) Maximum number of records buffered into a single file before it is rotated. The rotated file is still only uploaded to S3 on the next flush interval. Set to 0 for unlimited (one file per topic-partition per flush interval). Defaults to `0`.
 - `file_name_template` (String) The format of the filename. Static text can be added anywhere in the template, including at the start, to act as a directory prefix (e.g. dir1/dir2/{{topic}}-{{partition}}-{{start_offset}}). See documentation for more information about formatting options.

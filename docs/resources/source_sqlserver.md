@@ -200,6 +200,9 @@ resource "streamkap_source_sqlserver" "example-source-sqlserver-entra" {
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `database_port` (Number) SQL Server Port. For example, 1433. Defaults to `1433`.
 - `database_user` (String) Username to access the database. Required in SQL auth mode; hidden in Entra Service Principal mode.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `heartbeat_data_collection_schema_or_database` (String) Optional. The schema containing a 'streamkap_heartbeat' table — providing this enables source-table heartbeat mode, which writes to the table on each beat to keep the source transaction log active. Leave blank for Kafka-only heartbeat (no table or write grant required). See the Streamkap documentation for table setup.
 - `heartbeat_enabled` (Boolean) When enabled, the connector emits a periodic heartbeat to a Kafka topic — this keeps the poll loop active and offsets advancing on low-traffic sources, preventing replication-slot/log lag and false-positive health alerts. To also write to a 'streamkap_heartbeat' table in the source database (keeps the source transaction log moving), set 'Heartbeat Table Schema' below; leave it blank for Kafka-only mode. Defaults to `true`.
 - `insert_static_key_field` (String, Deprecated) DEPRECATED: Use 'transforms_insert_static_key1_static_field' instead.

@@ -89,6 +89,9 @@ output "example-source-kafkadirect" {
 
 ### Optional
 
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `format` (String) The serialised format of the data written to the Kafka topic. Defaults to `string`. Valid values: `json`, `string`, `avro`.
 - `kafka_format` (String, Deprecated) DEPRECATED: Use 'format' instead.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.

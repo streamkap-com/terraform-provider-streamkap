@@ -366,6 +366,7 @@ type FieldData struct {
 	IsListType          bool   // needs ElementType for ListAttribute
 	IsSetType           bool   // needs ElementType for SetAttribute
 	IsJSONType          bool   // needs CustomType for jsontypes.Normalized
+	OwnBlock            bool   // struct field set apart by a blank line, so its wider type does not realign every other field
 
 	// Field mapping
 	APIFieldName string // e.g., "database.hostname.user.defined"
@@ -448,6 +449,9 @@ func (g *Generator) prepareTemplateData(config *ConnectorConfig, connectorCode s
 
 	// Track imports required by common fields (e.g., kc_cluster_id has a string default)
 	for _, cf := range commonFields {
+		if cf.IsJSONType {
+			imports["github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"] = true
+		}
 		if cf.HasDefault && cf.GoType == "types.String" {
 			imports["github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"] = true
 		}
@@ -1002,9 +1006,45 @@ func (g *Generator) commonFields() []FieldData {
 		}
 		fields = append(fields, cluster)
 		fields = append(fields, tagsCommonField(g.entityType))
+		if !g.apiSource {
+			fields = append(fields, extraConfigCommonField(g.entityType))
+		}
 	}
 
 	return fields
+}
+
+// extraConfigCommonField declares `extra_config` on every source and
+// destination but the API sources. The typed attributes come from
+// configuration.latest.json alone, so a setting only the service's own mapping
+// declares has no attribute; this carries it. The base connector does the API
+// plumbing (APIFieldName intentionally empty). Sensitive as a whole because any
+// key in it can be a credential.
+func extraConfigCommonField(entityType string) FieldData {
+	desc := "JSON object of extra connector settings, keyed by API setting name, for settings this " + entityType +
+		" accepts in your Streamkap service but that have no attribute of their own. " +
+		"A key that an attribute already sets, or that your service does not accept, fails the plan. " +
+		"Removing a key clears that setting. " +
+		"This value is sensitive and will not appear in logs or CLI output."
+	mdDesc := "JSON object of extra connector settings, keyed by API setting name, for settings this " + entityType +
+		" accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. " +
+		"A key that an attribute already sets, or that your service does not accept, fails the plan. " +
+		"Removing a key clears that setting.\n\n" +
+		"**Security:** This value is marked sensitive and will not appear in CLI output or logs."
+	return FieldData{
+		GoFieldName:         "ExtraConfig",
+		GoType:              "jsontypes.Normalized",
+		TfsdkTag:            "extra_config",
+		TfAttrName:          "extra_config",
+		SchemaAttrType:      "schema.StringAttribute",
+		Optional:            true,
+		Sensitive:           true,
+		IsJSONType:          true,
+		OwnBlock:            true,
+		Description:         desc,
+		MarkdownDescription: mdDesc,
+		APIFieldName:        "", // Handled separately by base connector
+	}
 }
 
 // tagsCommonField returns the FieldData for the `tags` attribute that every
@@ -1571,7 +1611,9 @@ type {{ .ModelName }} struct {
 // {{ .ModelName }} is the Terraform model for the {{ .ConnectorCode }} {{ .EntityType }}.
 type {{ .ModelName }} struct {
 {{- range .Fields }}
+{{- if not .OwnBlock }}
 	{{ .GoFieldName }} {{ .GoType }} ` + "`" + `tfsdk:"{{ .TfsdkTag }}"` + "`" + `
+{{- end }}
 {{- end }}
 {{- range .MapFields }}
 	{{ .GoFieldName }} {{ .GoType }} ` + "`" + `tfsdk:"{{ .TfsdkTag }}"` + "`" + `
@@ -1583,6 +1625,12 @@ type {{ .ModelName }} struct {
 	ConnectorStatus    types.String         ` + "`" + `tfsdk:"connector_status"` + "`" + `
 {{- end }}
 	Timeouts timeouts.Value ` + "`" + `tfsdk:"timeouts"` + "`" + `
+{{- range .Fields }}
+{{- if .OwnBlock }}
+
+	{{ .GoFieldName }} {{ .GoType }} ` + "`" + `tfsdk:"{{ .TfsdkTag }}"` + "`" + `
+{{- end }}
+{{- end }}
 }
 
 // {{ .SchemaFuncName }} returns the Terraform schema for the {{ .ConnectorCode }} {{ .EntityType }}.

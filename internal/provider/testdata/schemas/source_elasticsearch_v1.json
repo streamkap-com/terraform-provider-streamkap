@@ -57,6 +57,13 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "jsontypes.NormalizedType"
+    },
     "http_auth": {
       "required": false,
       "optional": true,

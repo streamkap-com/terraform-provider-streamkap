@@ -3,6 +3,7 @@
 package generated
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -56,6 +57,8 @@ type SourceRedisModel struct {
 	TransformsOversizedRecordsReplaceNullWithDefault types.Bool     `tfsdk:"transforms_oversized_records_replace_null_with_default"`
 	InsertTopicNameEnabled                           types.Bool     `tfsdk:"insert_topic_name_enabled"`
 	Timeouts                                         timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig jsontypes.Normalized `tfsdk:"extra_config"`
 }
 
 // SourceRedisSchema returns the Terraform schema for the redis source.
@@ -109,6 +112,13 @@ func SourceRedisSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				CustomType:          jsontypes.NormalizedType{},
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting. This value is sensitive and will not appear in logs or CLI output.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.\n\n**Security:** This value is marked sensitive and will not appear in CLI output or logs.",
 			},
 			"connector_class_type": schema.StringAttribute{
 				Optional:            true,

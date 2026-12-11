@@ -57,6 +57,13 @@
       "sensitive": false,
       "type": "basetypes.BoolType"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "jsontypes.NormalizedType"
+    },
     "format": {
       "required": false,
       "optional": true,

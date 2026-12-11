@@ -105,6 +105,9 @@ output "example_destination_gcs" {
 ### Optional
 
 - `consumer_override_max_poll_records` (Number) The maximum number of records returned in a single call to poll(). Defaults to `10000`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `file_compression_type` (String) Compression type for files written to GCS. Defaults to `gzip`. Valid values: `none`, `gzip`, `snappy`, `zstd`.
 - `file_name_prefix` (String) Prefix for the filename. Prefixes can be used to specify a directory for the file (e.g. dir1/dir2/).
 - `file_name_template` (String) The format of the filename. See documentation for more information about formatting options.

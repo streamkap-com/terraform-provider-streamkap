@@ -106,6 +106,13 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "jsontypes.NormalizedType"
+    },
     "id": {
       "required": false,
       "optional": false,

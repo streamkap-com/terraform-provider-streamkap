@@ -3,6 +3,7 @@
 package generated
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -78,6 +79,8 @@ type DestinationDatabricksModel struct {
 	TransformsCopyFieldCopyFieldMapping              types.String   `tfsdk:"transforms_copy_field_copy_field_mapping"`
 	TransformsHeaderToFieldCustomHeaderMappings      types.String   `tfsdk:"transforms_header_to_field_custom_header_mappings"`
 	Timeouts                                         timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig jsontypes.Normalized `tfsdk:"extra_config"`
 }
 
 // DestinationDatabricksSchema returns the Terraform schema for the databricks destination.
@@ -131,6 +134,13 @@ func DestinationDatabricksSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				CustomType:          jsontypes.NormalizedType{},
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting. This value is sensitive and will not appear in logs or CLI output.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.\n\n**Security:** This value is marked sensitive and will not appear in CLI output or logs.",
 			},
 			"ingestion_mode": schema.StringAttribute{
 				Optional:            true,

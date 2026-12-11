@@ -109,6 +109,9 @@ output "example-source-webhook-api-key" {
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `camel_source_camel_message_header_key` (String) Camel Message Header contains key field details for Kafka Message, default is 'key'. Defaults to `key`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `format` (String) The incoming format of the data receive by webhook. Defaults to `json`. Valid values: `json`, `string`.
 - `insert_topic_name_enabled` (Boolean) Add _streamkap_topic field containing the Kafka topic name. Required for topic_router transforms to preserve end-to-end data lineage. Defaults to `false`.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.

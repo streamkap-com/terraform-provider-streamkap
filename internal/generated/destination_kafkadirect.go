@@ -3,6 +3,7 @@
 package generated
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -23,6 +24,8 @@ type DestinationKafkadirectModel struct {
 	Password        types.String   `tfsdk:"password"`
 	WhitelistIps    types.String   `tfsdk:"whitelist_ips"`
 	Timeouts        timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig jsontypes.Normalized `tfsdk:"extra_config"`
 }
 
 // DestinationKafkadirectSchema returns the Terraform schema for the kafkadirect destination.
@@ -76,6 +79,13 @@ func DestinationKafkadirectSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				CustomType:          jsontypes.NormalizedType{},
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting. This value is sensitive and will not appear in logs or CLI output.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.\n\n**Security:** This value is marked sensitive and will not appear in CLI output or logs.",
 			},
 			"password": schema.StringAttribute{
 				Required:            true,

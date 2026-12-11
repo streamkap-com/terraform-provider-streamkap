@@ -3,6 +3,7 @@
 package generated
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -29,6 +30,8 @@ type SourceKafkadirectModel struct {
 	SchemasEnable                 types.Bool     `tfsdk:"schemas_enable"`
 	RecordsCarryStreamkapMetadata types.Bool     `tfsdk:"records_carry_streamkap_metadata"`
 	Timeouts                      timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig jsontypes.Normalized `tfsdk:"extra_config"`
 }
 
 // SourceKafkadirectSchema returns the Terraform schema for the kafkadirect source.
@@ -82,6 +85,13 @@ func SourceKafkadirectSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				CustomType:          jsontypes.NormalizedType{},
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting. This value is sensitive and will not appear in logs or CLI output.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.\n\n**Security:** This value is marked sensitive and will not appear in CLI output or logs.",
 			},
 			"topic_prefix": schema.StringAttribute{
 				Required:            true,

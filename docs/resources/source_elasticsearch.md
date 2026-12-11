@@ -126,6 +126,9 @@ output "example-source-elasticsearch" {
 - `datetime_field_value` (String) The day and time to start consuming records from. Leave it empty if you want to consume records as of now.
 - `es_port` (Number) Port for ElasticSearch HTTP/HTTPS REST API. For example, 443 or 9200. Defaults to `443`.
 - `es_scheme` (String) ElasticSearch protocol (http/https). Defaults to `https`. Valid values: `http`, `https`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `http_auth` (String) Type of Authentication. Defaults to `Basic`. Valid values: `None`, `Basic`.
 - `http_auth_password` (String, Sensitive) Elasticsearch password
 

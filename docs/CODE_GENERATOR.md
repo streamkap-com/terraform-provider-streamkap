@@ -180,6 +180,12 @@ on every source/destination/transform via `tagsCommonField()` in
 emission and wires `setplanmodifier` for `UseStateForUnknown` — same
 template path as `IsListType`, just with set semantics.
 
+`extra_config` is the other common field with no backend control behind it
+(`extraConfigCommonField()`): every source and destination but the API sources
+gets it, and the base connector merges its keys into the request. `OwnBlock`
+puts its struct field in a block of its own after `Timeouts`, so its wider type
+does not realign every other field of every model.
+
 ### Automatic Type Conversions
 
 The generator applies these conversions:

@@ -137,6 +137,9 @@ output "example_destination_httpsink" {
 - `consumer_override_max_poll_records` (Number) The maximum number of records returned in a single call to poll(). Defaults to `10000`.
 - `decimal_format` (String) Format for serializing decimals: BASE64 (default) or NUMERIC. Defaults to `NUMERIC`. Valid values: `BASE64`, `NUMERIC`.
 - `errors_tolerance` (String) Error tolerance setting. Note: Cannot be used when Batching is enabled. Defaults to `none`. Valid values: `none`, `all`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `http_authorization_type` (String) The HTTP authorization type. Defaults to `none`. Valid values: `none`, `static`, `oauth2`.
 - `http_headers_additional` (String) Additional headers in header:value format, comma-separated.
 - `http_headers_authorization` (String, Sensitive) Static content of Authorization header (required for STATIC authorization).

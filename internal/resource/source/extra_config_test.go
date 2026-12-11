@@ -1,0 +1,256 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+
+	"github.com/streamkap-com/terraform-provider-streamkap/internal/api"
+)
+
+// extraConfigAPI stands in for the Streamkap API: it records the config a save
+// sent and answers reads and the settings lookup from fixed values.
+type extraConfigAPI struct {
+	api.StreamkapAPI
+	sent        map[string]any
+	stored      map[string]any
+	settings    map[string]bool
+	settingsErr error
+}
+
+func (f *extraConfigAPI) CreateSource(_ context.Context, source api.Source) (*api.Source, error) {
+	f.sent = source.Config
+	return &api.Source{ID: "source-1", Name: source.Name, Connector: source.Connector, Config: f.stored}, nil
+}
+
+func (f *extraConfigAPI) UpdateSource(_ context.Context, id string, source api.Source) (*api.Source, error) {
+	f.sent = source.Config
+	return &api.Source{ID: id, Name: source.Name, Connector: source.Connector, Config: f.stored}, nil
+}
+
+func (f *extraConfigAPI) GetSource(_ context.Context, id string) (*api.Source, error) {
+	return &api.Source{ID: id, Name: "sqlserver", Connector: "sqlserveraws", Config: f.stored}, nil
+}
+
+func (f *extraConfigAPI) ConnectorSettings(context.Context, string, string) (map[string]bool, error) {
+	return f.settings, f.settingsErr
+}
+
+// sqlServerFixture is the real SQL Server source resource wired to the fake
+// API, with a builder for plan and state values (everything unset is null).
+type sqlServerFixture struct {
+	resource resource.Resource
+	schema   schema.Schema
+	api      *extraConfigAPI
+}
+
+func newSQLServerFixture(t *testing.T) *sqlServerFixture {
+	t.Helper()
+	ctx := context.Background()
+	f := &sqlServerFixture{resource: NewSQLServerResource(), api: &extraConfigAPI{}}
+	var configured resource.ConfigureResponse
+	f.resource.(resource.ResourceWithConfigure).Configure(ctx, resource.ConfigureRequest{ProviderData: api.StreamkapAPI(f.api)}, &configured)
+	if configured.Diagnostics.HasError() {
+		t.Fatalf("configure: %v", configured.Diagnostics)
+	}
+	var schemaResp resource.SchemaResponse
+	f.resource.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	f.schema = schemaResp.Schema
+	return f
+}
+
+func (f *sqlServerFixture) raw(set map[string]string) tftypes.Value {
+	objType := f.schema.Type().TerraformType(context.Background()).(tftypes.Object)
+	values := map[string]tftypes.Value{}
+	for name, attrType := range objType.AttributeTypes {
+		values[name] = tftypes.NewValue(attrType, nil)
+	}
+	for name, value := range set {
+		values[name] = tftypes.NewValue(tftypes.String, value)
+	}
+	return tftypes.NewValue(objType, values)
+}
+
+func (f *sqlServerFixture) extraConfig(t *testing.T, state tfsdk.State) string {
+	t.Helper()
+	var value *string
+	if diags := state.GetAttribute(context.Background(), path.Root("extra_config"), &value); diags.HasError() {
+		t.Fatalf("read extra_config from state: %v", diags)
+	}
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func TestExtraConfigIsSentBesideTheTypedSettingsWithItsJSONTypes(t *testing.T) {
+	f := newSQLServerFixture(t)
+	configured := `{"preserve.debezium.envelope":true,"poll.interval.ms":250,"note":"kept"}`
+	plan := f.raw(map[string]string{"name": "sqlserver", "database_hostname": "sql.example.com", "extra_config": configured})
+
+	resp := resource.CreateResponse{State: tfsdk.State{Schema: f.schema, Raw: plan}}
+	f.resource.Create(context.Background(), resource.CreateRequest{
+		Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+		Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+	}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("create: %v", resp.Diagnostics)
+	}
+
+	if got := f.api.sent["preserve.debezium.envelope"]; got != true {
+		t.Errorf("a JSON boolean must reach the API as a boolean, got %#v", got)
+	}
+	if got := f.api.sent["poll.interval.ms"]; got != float64(250) {
+		t.Errorf("a JSON number must reach the API as a number, got %#v", got)
+	}
+	if got := f.api.sent["database.hostname.user.defined"]; got != "sql.example.com" {
+		t.Errorf("the typed setting must still be sent, got %#v", got)
+	}
+	if got := f.extraConfig(t, resp.State); got != configured {
+		t.Errorf("state must hold extra_config as planned, got %s", got)
+	}
+}
+
+// A value computed from another resource is unknown while planning, so the plan
+// check cannot see its keys; the save is the first place they exist.
+func TestExtraConfigKeyOwnedByAnAttributeIsRefusedAtSaveToo(t *testing.T) {
+	f := newSQLServerFixture(t)
+	plan := f.raw(map[string]string{
+		"name": "sqlserver", "database_hostname": "sql.example.com",
+		"extra_config": `{"database.hostname.user.defined":"other.example.com"}`,
+	})
+
+	resp := resource.CreateResponse{State: tfsdk.State{Schema: f.schema, Raw: plan}}
+	f.resource.Create(context.Background(), resource.CreateRequest{
+		Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+		Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+	}, &resp)
+
+	if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics.Errors()[0].Detail(), `"database_hostname" attribute`) {
+		t.Fatalf("the save must be refused naming the attribute, got %v", resp.Diagnostics)
+	}
+	if f.api.sent != nil {
+		t.Errorf("nothing may reach the API, but a save was sent: %v", f.api.sent)
+	}
+}
+
+func TestExtraConfigKeyDroppedFromThePlanIsClearedOnUpdate(t *testing.T) {
+	f := newSQLServerFixture(t)
+	state := f.raw(map[string]string{"id": "source-1", "name": "sqlserver", "extra_config": `{"gone":"x","kept":"y"}`})
+	plan := f.raw(map[string]string{"id": "source-1", "name": "sqlserver", "extra_config": `{"kept":"y"}`})
+
+	resp := resource.UpdateResponse{State: tfsdk.State{Schema: f.schema, Raw: state}}
+	f.resource.Update(context.Background(), resource.UpdateRequest{
+		Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+		Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+		State:  tfsdk.State{Schema: f.schema, Raw: state},
+	}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("update: %v", resp.Diagnostics)
+	}
+
+	// The API keeps a key the request omits, so only an explicit null clears it.
+	if value, sent := f.api.sent["gone"]; !sent || value != nil {
+		t.Errorf("the dropped key must be sent as null, got sent=%v value=%#v", sent, value)
+	}
+	if got := f.api.sent["kept"]; got != "y" {
+		t.Errorf("the kept key must be sent unchanged, got %#v", got)
+	}
+}
+
+func TestReadRefreshesOnlyTheExtraKeysTheUserConfigured(t *testing.T) {
+	f := newSQLServerFixture(t)
+	f.api.stored = map[string]any{
+		"changed":         "new",
+		"same":            "y",
+		"secret":          nil, // not echoed
+		"connector.class": "derived by the API, never the user's",
+	}
+	state := f.raw(map[string]string{
+		"id": "source-1", "name": "sqlserver",
+		"extra_config": `{"changed":"old","same":"y","secret":"s3cret"}`,
+	})
+
+	resp := resource.ReadResponse{State: tfsdk.State{Schema: f.schema, Raw: state}}
+	f.resource.Read(context.Background(), resource.ReadRequest{State: tfsdk.State{Schema: f.schema, Raw: state}}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("read: %v", resp.Diagnostics)
+	}
+
+	var got map[string]any
+	if err := json.Unmarshal([]byte(f.extraConfig(t, resp.State)), &got); err != nil {
+		t.Fatalf("extra_config in state is not JSON: %v", err)
+	}
+	want := map[string]any{"changed": "new", "same": "y", "secret": "s3cret"}
+	if len(got) != len(want) {
+		t.Fatalf("extra_config = %v, want exactly %v", got, want)
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("extra_config[%q] = %#v, want %#v", key, got[key], value)
+		}
+	}
+}
+
+func TestPlanChecksExtraConfigKeys(t *testing.T) {
+	accepted := map[string]bool{"preserve.debezium.envelope": true, "connector.class": false}
+	cases := []struct {
+		name        string
+		extra       string
+		settingsErr error
+		wantError   string
+		wantWarning string
+	}{
+		{name: "a key the service accepts", extra: `{"preserve.debezium.envelope":true}`},
+		{name: "a key a typed attribute sets", extra: `{"database.hostname.user.defined":"h"}`, wantError: `"database_hostname" attribute`},
+		{name: "a key the service does not accept", extra: `{"preserve.debezium.envelop":true}`, wantError: "not a setting your Streamkap service accepts"},
+		{name: "a key Streamkap derives", extra: `{"connector.class":"x"}`, wantError: "cannot be set"},
+		{name: "not an object", extra: `["a"]`, wantError: "must be a JSON object"},
+		{
+			name: "settings unreadable leaves the check to the API", extra: `{"anything":1}`,
+			settingsErr: errors.New("503"), wantWarning: "were not checked",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSQLServerFixture(t)
+			f.api.settings, f.api.settingsErr = accepted, tc.settingsErr
+			plan := f.raw(map[string]string{
+				"name": "sqlserver", "database_user": "sa", "database_password": "pw", "extra_config": tc.extra,
+			})
+
+			resp := resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: f.schema, Raw: plan}}
+			f.resource.(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), resource.ModifyPlanRequest{
+				Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+				Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+				State:  tfsdk.State{Schema: f.schema, Raw: tftypes.NewValue(plan.Type(), nil)},
+			}, &resp)
+
+			var errs, warnings []string
+			for _, d := range resp.Diagnostics {
+				if d.Severity().String() == "Error" {
+					errs = append(errs, d.Detail())
+				} else {
+					warnings = append(warnings, d.Summary())
+				}
+			}
+			if tc.wantError == "" && len(errs) > 0 {
+				t.Fatalf("unexpected errors: %v", errs)
+			}
+			if tc.wantError != "" && !strings.Contains(strings.Join(errs, "\n"), tc.wantError) {
+				t.Errorf("errors %v do not mention %q", errs, tc.wantError)
+			}
+			if tc.wantWarning != "" && !strings.Contains(strings.Join(warnings, "\n"), tc.wantWarning) {
+				t.Errorf("warnings %v do not mention %q", warnings, tc.wantWarning)
+			}
+		})
+	}
+}

@@ -137,6 +137,9 @@ output "example-source-s3" {
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `csv_has_headers` (Boolean) When enabled, treat the first row of each CSV file as column names. When disabled, columns are auto-generated as column1, column2, ... Defaults to `true`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+
+**Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `format` (String) The input file format. Defaults to `json`. Valid values: `json`, `csv`, `avro`.
 - `fs_cleanup_policy_class` (String) The policy to use for cleaning up files after processing. Log marks files as processed without deleting. Delete removes files from S3 after processing. Defaults to `Log`. Valid values: `Log`, `Delete`.
 - `fs_scan_interval_ms` (Number) The interval in milliseconds at which to scan for new files. Defaults to `10000`.
