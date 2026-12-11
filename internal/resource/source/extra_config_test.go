@@ -22,7 +22,7 @@ type extraConfigAPI struct {
 	api.StreamkapAPI
 	sent        map[string]any
 	stored      map[string]any
-	settings    map[string]bool
+	settings    map[string]api.ConnectorSetting
 	settingsErr error
 }
 
@@ -40,7 +40,7 @@ func (f *extraConfigAPI) GetSource(_ context.Context, id string) (*api.Source, e
 	return &api.Source{ID: id, Name: "sqlserver", Connector: "sqlserveraws", Config: f.stored}, nil
 }
 
-func (f *extraConfigAPI) ConnectorSettings(context.Context, string, string) (map[string]bool, error) {
+func (f *extraConfigAPI) ConnectorSettings(context.Context, string, string) (map[string]api.ConnectorSetting, error) {
 	return f.settings, f.settingsErr
 }
 
@@ -215,7 +215,7 @@ func TestReadRefreshesOnlyTheExtraKeysTheUserConfigured(t *testing.T) {
 }
 
 func TestPlanChecksExtraConfigKeys(t *testing.T) {
-	accepted := map[string]bool{"preserve.debezium.envelope": true, "connector.class": false}
+	accepted := map[string]api.ConnectorSetting{"preserve.debezium.envelope": {UserDefined: true}, "connector.class": {}}
 	cases := []struct {
 		name        string
 		extra       string
@@ -266,5 +266,98 @@ func TestPlanChecksExtraConfigKeys(t *testing.T) {
 				t.Errorf("warnings %v do not mention %q", warnings, tc.wantWarning)
 			}
 		})
+	}
+}
+
+// A set_once setting keeps the value the connector was created with, and the
+// API clears a removed key by sending null, which resolves to the default. So a
+// set_once key in extra_config that changes, appears or goes away after create
+// must plan a replacement, as a typed set_once attribute does.
+func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
+	accepted := map[string]api.ConnectorSetting{
+		"preserve.debezium.envelope": {UserDefined: true, SetOnce: true},
+		"poll.interval.ms":           {UserDefined: true},
+	}
+	cases := []struct {
+		name, prior, planned string
+		unknown, want        bool
+	}{
+		{name: "changed", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":false}`, want: true},
+		{name: "added after create", prior: `{"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250,"preserve.debezium.envelope":true}`, want: true},
+		{name: "removed", prior: `{"preserve.debezium.envelope":true,"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250}`, want: true},
+		{name: "extra_config removed", prior: `{"preserve.debezium.envelope":true}`, want: true},
+		{name: "unknown until apply", prior: `{"poll.interval.ms":250}`, unknown: true, want: true},
+		{name: "same value in the form the API stores", prior: `{"preserve.debezium.envelope":"true"}`, planned: `{"preserve.debezium.envelope":true}`},
+		{name: "another key changed", prior: `{"preserve.debezium.envelope":true,"poll.interval.ms":250}`, planned: `{"preserve.debezium.envelope":true,"poll.interval.ms":500}`},
+		{name: "on create", planned: `{"preserve.debezium.envelope":true}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSQLServerFixture(t)
+			f.api.settings = accepted
+			set := func(extra string) map[string]string {
+				values := map[string]string{"name": "sqlserver", "database_user": "sa", "database_password": "pw"}
+				if extra != "" {
+					values["extra_config"] = extra
+				}
+				return values
+			}
+			plan := f.raw(set(tc.planned))
+			if tc.unknown {
+				plan = withUnknown(t, plan, "extra_config")
+			}
+			state := tftypes.NewValue(plan.Type(), nil)
+			if tc.prior != "" {
+				values := set(tc.prior)
+				values["id"] = "source-1"
+				state = f.raw(values)
+			}
+
+			resp := resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: f.schema, Raw: plan}}
+			f.resource.(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), resource.ModifyPlanRequest{
+				Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+				Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+				State:  tfsdk.State{Schema: f.schema, Raw: state},
+			}, &resp)
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("plan: %v", resp.Diagnostics)
+			}
+
+			replaces := resp.RequiresReplace.Contains(path.Root("extra_config"))
+			if replaces != tc.want {
+				t.Errorf("extra_config requires replace = %v, want %v", replaces, tc.want)
+			}
+		})
+	}
+}
+
+func withUnknown(t *testing.T, object tftypes.Value, attribute string) tftypes.Value {
+	t.Helper()
+	values := map[string]tftypes.Value{}
+	if err := object.As(&values); err != nil {
+		t.Fatal(err)
+	}
+	values[attribute] = tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
+	return tftypes.NewValue(object.Type(), values)
+}
+
+// A connector the service does not list leaves the keys unchecked; the plan
+// says so instead of passing them silently.
+func TestPlanWarnsWhenTheServiceDoesNotListTheConnector(t *testing.T) {
+	f := newSQLServerFixture(t)
+	plan := f.raw(map[string]string{
+		"name": "sqlserver", "database_user": "sa", "database_password": "pw", "extra_config": `{"anything":1}`,
+	})
+
+	resp := resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: f.schema, Raw: plan}}
+	f.resource.(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), resource.ModifyPlanRequest{
+		Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+		Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+		State:  tfsdk.State{Schema: f.schema, Raw: tftypes.NewValue(plan.Type(), nil)},
+	}, &resp)
+
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 ||
+		!strings.Contains(resp.Diagnostics.Warnings()[0].Summary(), "were not checked") {
+		t.Errorf("want one warning that the keys were not checked, got %v", resp.Diagnostics)
 	}
 }

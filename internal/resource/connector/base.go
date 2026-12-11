@@ -264,9 +264,13 @@ func (r *BaseConnectorResource) ModifyPlan(ctx context.Context, req resource.Mod
 			return
 		}
 	}
-	resp.Diagnostics.Append(r.validateExtraConfig(ctx, model)...)
+	extraDiags, replace := r.validateExtraConfig(ctx, model, req.State)
+	resp.Diagnostics.Append(extraDiags...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if replace {
+		resp.RequiresReplace = append(resp.RequiresReplace, path.Root(extraConfigAttr))
 	}
 	s := r.config.GetSchema()
 	if adjusts {

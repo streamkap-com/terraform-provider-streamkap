@@ -132,13 +132,13 @@ resource "streamkap_source_postgresql" "orders" {
 
 Look up existing tag IDs with the `streamkap_tags` data source (`filter_name`, `filter_type` or `filter_ids`) instead of hardcoding them, and check the results match the intended tags before using their IDs.
 
-**Extra settings**: a source or destination (not an API source) takes `extra_config`, a JSON object keyed by API setting name, for a setting your Streamkap service accepts that has no attribute of its own. Use the typed attribute whenever one exists: the plan fails for a key an attribute already sets, and for a key your service does not accept. The value is sensitive as a whole, so a plan shows that it changed, not which key. Write it with `jsonencode`: Terraform compares the text, so reformatting a hand-written JSON string plans an update.
+**Extra settings**: a source or destination (not an API source) takes `extra_config`, a JSON object keyed by API setting name, for a setting your Streamkap service accepts that has no attribute of its own. Use the typed attribute whenever one exists: the plan fails for a key an attribute already sets, and for a key your service does not accept. The value is sensitive as a whole, so a plan shows that it changed, not which key. Write it with `jsonencode`: Terraform compares the text, so reformatting a hand-written JSON string plans an update. Changing, adding or removing a key the service marks `set_once` replaces the connector, as a typed `set_once` attribute does.
 
 ```hcl
-resource "streamkap_source_sqlserver" "orders" {
+resource "streamkap_source_oracle" "orders" {
   # ...
   extra_config = jsonencode({
-    "preserve.debezium.envelope" = true
+    "archive.destination.name" = "LOG_ARCHIVE_DEST_2"
   })
 }
 ```

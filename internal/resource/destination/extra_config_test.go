@@ -20,9 +20,9 @@ type destinationAPI struct {
 	sent        map[string]any
 }
 
-func (f *destinationAPI) ConnectorSettings(_ context.Context, entity, _ string) (map[string]bool, error) {
+func (f *destinationAPI) ConnectorSettings(_ context.Context, entity, _ string) (map[string]api.ConnectorSetting, error) {
 	f.askedEntity = entity
-	return map[string]bool{"variant.only.setting": true}, nil
+	return map[string]api.ConnectorSetting{"variant.only.setting": {UserDefined: true}}, nil
 }
 
 func (f *destinationAPI) CreateDestination(_ context.Context, destination api.Destination) (*api.Destination, error) {

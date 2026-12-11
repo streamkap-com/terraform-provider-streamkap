@@ -21,7 +21,7 @@ type StreamkapAPI interface {
 	SetToken(token *Token)
 
 	// Connector settings the caller's service accepts
-	ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]bool, error)
+	ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]ConnectorSetting, error)
 
 	//Source APIs
 	CreateSource(ctx context.Context, reqPayload Source) (*Source, error)
@@ -278,7 +278,7 @@ type streamkapAPI struct {
 	// plan asks once per resource, and a service's settings do not change
 	// while it runs.
 	settingsMu sync.Mutex
-	settings   map[string]map[string]bool
+	settings   map[string]map[string]ConnectorSetting
 
 	// retryCfg is DefaultRetryConfig() in production. Tests shrink the delays so
 	// they exercise the retry path without sleeping through a real backoff.

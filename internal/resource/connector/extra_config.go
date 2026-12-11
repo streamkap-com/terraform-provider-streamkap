@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 
+	"github.com/streamkap-com/terraform-provider-streamkap/internal/api"
 	"github.com/streamkap-com/terraform-provider-streamkap/internal/resource/shared"
 )
 
@@ -106,12 +107,7 @@ func extraConfigStrings(value jsontypes.Normalized) []string {
 // extra settings and every typed attribute's key, so a key found there is
 // still set, by extra_config or by an attribute that has taken it over.
 func (r *BaseConnectorResource) clearDroppedExtraConfig(ctx context.Context, configMap map[string]any, state tfsdk.State) diag.Diagnostics {
-	var diags diag.Diagnostics
-	if _, has := r.config.GetSchema().Attributes[extraConfigAttr]; !has {
-		return diags
-	}
-	var prior jsontypes.Normalized
-	diags.Append(state.GetAttribute(ctx, path.Root(extraConfigAttr), &prior)...)
+	prior, diags := r.stateExtraConfig(ctx, state)
 	// Prior state passed the JSON-object check when it was planned.
 	dropped, _ := decodeExtraConfig(prior)
 	for key := range dropped {
@@ -120,6 +116,17 @@ func (r *BaseConnectorResource) clearDroppedExtraConfig(ctx context.Context, con
 		}
 	}
 	return diags
+}
+
+// stateExtraConfig returns extra_config from state: null when the resource has
+// none (API sources) or is being created.
+func (r *BaseConnectorResource) stateExtraConfig(ctx context.Context, state tfsdk.State) (jsontypes.Normalized, diag.Diagnostics) {
+	prior := jsontypes.NewNormalizedNull()
+	var diags diag.Diagnostics
+	if _, has := r.config.GetSchema().Attributes[extraConfigAttr]; has && !state.Raw.IsNull() {
+		diags.Append(state.GetAttribute(ctx, path.Root(extraConfigAttr), &prior)...)
+	}
+	return prior, diags
 }
 
 // refreshExtraConfig reads back only the settings the user configured: the
@@ -165,9 +172,9 @@ func sameSetting(configured, echoed any) bool {
 		return true
 	}
 	switch configured.(type) {
-	case string, float64, bool:
+	case string, float64, bool, json.Number:
 		switch echoed.(type) {
-		case string, float64, bool:
+		case string, float64, bool, json.Number:
 			return fmt.Sprint(configured) == fmt.Sprint(echoed)
 		}
 	}
@@ -187,17 +194,24 @@ func setExtraConfig(model any, value jsontypes.Normalized) {
 // validateExtraConfig fails the plan for a key a typed attribute owns or the
 // service does not accept, so a typo is not saved as a setting that does
 // nothing. The API stays the authority: when the service's settings cannot be
-// read, the plan goes on and the save decides.
-func (r *BaseConnectorResource) validateExtraConfig(ctx context.Context, model any) diag.Diagnostics {
-	var diags diag.Diagnostics
+// read, the plan goes on and the save decides. On an update it also reports
+// whether the change needs a new connector: a set_once setting keeps the value
+// it was created with, as its typed attribute's RequiresReplace says.
+func (r *BaseConnectorResource) validateExtraConfig(ctx context.Context, model any, state tfsdk.State) (diags diag.Diagnostics, replace bool) {
 	attribute := path.Root(extraConfigAttr)
-	settings, err := decodeExtraConfig(extraConfigOf(model))
+	planned := extraConfigOf(model)
+	settings, err := decodeExtraConfig(planned)
 	if err != nil {
 		diags.AddAttributeError(attribute, "Invalid extra_config", err.Error())
-		return diags
+		return diags, false
 	}
-	if len(settings) == 0 {
-		return diags
+	prior, priorDiags := r.stateExtraConfig(ctx, state)
+	diags.Append(priorDiags...)
+	updating := !state.Raw.IsNull()
+	// Prior state passed the JSON-object check when it was planned.
+	priorSettings, _ := decodeExtraConfig(prior)
+	if len(settings) == 0 && len(priorSettings) == 0 && !(updating && planned.IsUnknown()) {
+		return diags, false
 	}
 	keys := sortedKeys(settings)
 	owners := r.attributeByAPIField()
@@ -208,10 +222,47 @@ func (r *BaseConnectorResource) validateExtraConfig(ctx context.Context, model a
 		}
 	}
 	if diags.HasError() || r.client == nil {
-		return diags
+		return diags, false
 	}
-	diags.Append(r.checkServiceAccepts(ctx, keys)...)
-	return diags
+	accepted, acceptDiags := r.checkServiceAccepts(ctx, keys)
+	diags.Append(acceptDiags...)
+	if !updating || accepted == nil {
+		return diags, false
+	}
+	if planned.IsUnknown() {
+		// Known only at apply, so it may change any set_once setting it can carry.
+		for key, setting := range accepted {
+			if _, typed := owners[key]; setting.SetOnce && setting.UserDefined && !typed {
+				return diags, true
+			}
+		}
+		return diags, false
+	}
+	var changed []string
+	for key, setting := range accepted {
+		if setting.SetOnce && settingChanged(priorSettings, settings, key) {
+			changed = append(changed, fmt.Sprintf("%q", key))
+		}
+	}
+	if len(changed) == 0 {
+		return diags, false
+	}
+	sort.Strings(changed)
+	// The plan cannot show which key forces the replacement: the value is sensitive.
+	diags.AddAttributeWarning(attribute, "extra_config change replaces the connector",
+		fmt.Sprintf("%s can only be set when the connector is created, so changing, adding or removing it replaces the connector.", strings.Join(changed, ", ")))
+	return diags, true
+}
+
+// settingChanged reports whether key differs between two extra_config values,
+// counting a value in the form the API stores it (true as "true") as the same.
+func settingChanged(before, after map[string]any, key string) bool {
+	was, had := before[key]
+	is, has := after[key]
+	if had != has {
+		return true
+	}
+	return !reflect.DeepEqual(was, is) && (is == "" || !sameSetting(is, was))
 }
 
 // attributeByAPIField names the attribute that sets each API field. Several
@@ -234,7 +285,7 @@ func (r *BaseConnectorResource) attributeByAPIField() map[string]string {
 
 // checkServiceAccepts compares keys with the settings the caller's service
 // accepts for this connector.
-func (r *BaseConnectorResource) checkServiceAccepts(ctx context.Context, keys []string) diag.Diagnostics {
+func (r *BaseConnectorResource) checkServiceAccepts(ctx context.Context, keys []string) (map[string]api.ConnectorSetting, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	attribute := path.Root(extraConfigAttr)
 	entity, code := "sources", r.config.GetConnectorCode()
@@ -244,20 +295,22 @@ func (r *BaseConnectorResource) checkServiceAccepts(ctx context.Context, keys []
 	accepted, err := r.client.ConnectorSettings(ctx, entity, code)
 	if err != nil {
 		diags.AddAttributeWarning(attribute, "extra_config keys were not checked",
-			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. A key your service does not accept may be ignored when the resource is saved.", err))
-		return diags
+			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. A key your service does not accept may be ignored when the resource is saved, and a change to a setting that can only be set at create is not planned as a replacement.", err))
+		return nil, diags
 	}
 	if accepted == nil {
-		return diags
+		diags.AddAttributeWarning(attribute, "extra_config keys were not checked",
+			fmt.Sprintf("Your Streamkap service does not list the %s connector (GET /%s/connectors?connector_code=%s), so its extra_config keys could not be checked. A key it does not accept may be ignored when the resource is saved.", code, entity, code))
+		return nil, diags
 	}
 	for _, key := range keys {
-		if userSet, known := accepted[key]; !known {
+		if setting, known := accepted[key]; !known {
 			diags.AddAttributeError(attribute, "Unknown extra_config key",
 				fmt.Sprintf("%q is not a setting your Streamkap service accepts for the %s connector. The API lists them: GET /%s/connectors?connector_code=%s.", key, code, entity, code))
-		} else if !userSet {
+		} else if !setting.UserDefined {
 			diags.AddAttributeError(attribute, "extra_config key is not configurable",
 				fmt.Sprintf("%q is a setting Streamkap derives for the %s connector; it cannot be set.", key, code))
 		}
 	}
-	return diags
+	return accepted, diags
 }

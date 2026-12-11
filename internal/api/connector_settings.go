@@ -6,13 +6,18 @@ import (
 	"net/url"
 )
 
+// ConnectorSetting is how the caller's service treats one config setting.
+type ConnectorSetting struct {
+	UserDefined bool // false: Streamkap derives it
+	SetOnce     bool // takes its value when the connector is created, and keeps it
+}
+
 // ConnectorSettings returns the config settings the caller's service accepts
-// for a connector, keyed by API name; the value says whether the user sets it
-// (false: Streamkap derives it). entity is "sources" or "destinations". The
+// for a connector, keyed by API name. entity is "sources" or "destinations". The
 // answer is per service: two services can accept different settings for the
 // same connector. Nil when the service does not list the connector. The map is
 // shared between callers: read it, do not change it.
-func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]bool, error) {
+func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]ConnectorSetting, error) {
 	cacheKey := entity + "/" + connectorCode
 	s.settingsMu.Lock()
 	cached, ok := s.settings[cacheKey]
@@ -31,6 +36,7 @@ func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorC
 		Config    []struct {
 			Name        string `json:"name"`
 			UserDefined bool   `json:"user_defined"`
+			SetOnce     bool   `json:"set_once"`
 		} `json:"config"`
 	}
 	// Not retried: the caller only checks keys early and falls back to a
@@ -38,21 +44,21 @@ func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorC
 	if err := s.do(ctx, req, &resp, true); err != nil {
 		return nil, err
 	}
-	var settings map[string]bool
+	var settings map[string]ConnectorSetting
 	for _, connectors := range resp {
 		for _, connector := range connectors {
 			if connector.Connector != connectorCode {
 				continue
 			}
-			settings = make(map[string]bool, len(connector.Config))
+			settings = make(map[string]ConnectorSetting, len(connector.Config))
 			for _, setting := range connector.Config {
-				settings[setting.Name] = setting.UserDefined
+				settings[setting.Name] = ConnectorSetting{UserDefined: setting.UserDefined, SetOnce: setting.SetOnce}
 			}
 		}
 	}
 	s.settingsMu.Lock()
 	if s.settings == nil {
-		s.settings = map[string]map[string]bool{}
+		s.settings = map[string]map[string]ConnectorSetting{}
 	}
 	s.settings[cacheKey] = settings
 	s.settingsMu.Unlock()
