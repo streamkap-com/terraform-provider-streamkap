@@ -155,9 +155,9 @@ output "example-source-dynamodb" {
 - `array_encoding_json` (Boolean) Force nested lists as JSON string. Defaults to `true`.
 - `batch_size` (Number) Batch Size
 - `dynamodb_service_endpoint` (String) Dynamodb Service Endpoint (optional)
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting.
 
-**Security:** This value is marked sensitive and will not appear in CLI output or logs.
+**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `full_export_expiration_time_ms` (Number) Full Export Expiration Time (ms). Defaults to `86400000`.
 - `incremental_snapshot_chunk_size` (Number) Number of rows read per snapshot chunk. Lower values throttle snapshot throughput to prevent backlog on the destination. Defaults to `8192`.
 - `incremental_snapshot_interval_ms` (Number) Delay in milliseconds between reading snapshot chunks. Higher values throttle snapshot throughput to prevent backlog on the destination. Defaults to `6000`.

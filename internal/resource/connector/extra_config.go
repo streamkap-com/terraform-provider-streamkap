@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -31,13 +32,16 @@ func extraConfigOf(model any) jsontypes.Normalized {
 }
 
 // decodeExtraConfig returns the configured settings; nil for a null or
-// unknown value.
+// unknown value. Numbers stay json.Number, so an integer past 2^53 reaches the
+// API as written instead of rounded through float64.
 func decodeExtraConfig(value jsontypes.Normalized) (map[string]any, error) {
 	if value.IsNull() || value.IsUnknown() {
 		return nil, nil
 	}
+	decoder := json.NewDecoder(strings.NewReader(value.ValueString()))
+	decoder.UseNumber()
 	var settings map[string]any
-	if err := json.Unmarshal([]byte(value.ValueString()), &settings); err != nil || settings == nil {
+	if err := decoder.Decode(&settings); err != nil || settings == nil || decoder.More() {
 		return nil, errors.New(`extra_config must be a JSON object, such as jsonencode({ "setting.name" = "value" })`)
 	}
 	return settings, nil
@@ -120,17 +124,24 @@ func (r *BaseConnectorResource) clearDroppedExtraConfig(ctx context.Context, con
 
 // refreshExtraConfig reads back only the settings the user configured: the
 // API also returns every setting it derives, and those are not the user's. A
-// setting the API does not echo (a secret, or one it cleared to a default)
-// keeps its configured value, as typed secrets do.
+// setting the API does not echo (a secret) keeps its configured value, as
+// typed secrets do; so does one the API stores in another form, which would
+// otherwise differ from the configuration on every plan.
 func refreshExtraConfig(prior jsontypes.Normalized, response map[string]any) jsontypes.Normalized {
 	settings, err := decodeExtraConfig(prior)
 	if err != nil || settings == nil {
 		return prior
 	}
+	// Compared as the response is decoded (numbers as float64); settings keeps
+	// the configured numbers exact for the keys that are written back as they are.
+	var comparable map[string]any
+	if json.Unmarshal([]byte(prior.ValueString()), &comparable) != nil {
+		return prior
+	}
 	changed := false
-	for key, configured := range settings {
+	for key, configured := range comparable {
 		echoed, ok := response[key]
-		if !ok || echoed == nil || configured == nil || reflect.DeepEqual(configured, echoed) {
+		if !ok || echoed == nil || configured == nil || sameSetting(configured, echoed) {
 			continue
 		}
 		settings[key] = echoed
@@ -144,6 +155,23 @@ func refreshExtraConfig(prior jsontypes.Normalized, response map[string]any) jso
 		return prior
 	}
 	return jsontypes.NewNormalizedValue(string(encoded))
+}
+
+// sameSetting reports whether the API's echo is the configured value in the
+// form the API stores it: an empty string is stored as the setting's default,
+// and a number or boolean can come back as its string.
+func sameSetting(configured, echoed any) bool {
+	if configured == "" || reflect.DeepEqual(configured, echoed) {
+		return true
+	}
+	switch configured.(type) {
+	case string, float64, bool:
+		switch echoed.(type) {
+		case string, float64, bool:
+			return fmt.Sprint(configured) == fmt.Sprint(echoed)
+		}
+	}
+	return false
 }
 
 // setExtraConfig writes value into the model's extra_config field, if it has one.
@@ -216,7 +244,7 @@ func (r *BaseConnectorResource) checkServiceAccepts(ctx context.Context, keys []
 	accepted, err := r.client.ConnectorSettings(ctx, entity, code)
 	if err != nil {
 		diags.AddAttributeWarning(attribute, "extra_config keys were not checked",
-			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. The API checks the keys when the resource is saved.", err))
+			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. A key your service does not accept may be ignored when the resource is saved.", err))
 		return diags
 	}
 	if accepted == nil {

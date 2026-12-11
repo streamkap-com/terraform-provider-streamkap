@@ -122,9 +122,9 @@ output "example-source-stripe-webhook" {
 - `camel_source_snapshot_stripe_api_key` (String, Sensitive) Stripe secret API key (sk_live_xxx or sk_test_xxx). Required for snapshots. Encrypted at rest. Defaults to an empty string.
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting.
 
-**Security:** This value is marked sensitive and will not appear in CLI output or logs.
+**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `insert_topic_name_enabled` (Boolean) Add _streamkap_topic field containing the Kafka topic name. Required for topic_router transforms to preserve end-to-end data lineage. Defaults to `false`.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.
 - `preserve_null_values` (Boolean) When enabled, preserves NULL values from the source database instead of replacing them with schema default values. Enable this if you need to distinguish between explicit NULLs and default values. Defaults to `false`.

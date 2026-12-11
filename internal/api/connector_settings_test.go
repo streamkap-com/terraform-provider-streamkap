@@ -34,3 +34,27 @@ func TestConnectorSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, settings)
 }
+
+// A plan asks once per resource, so the answer is fetched once per connector;
+// and a failing lookup is not retried, because the caller only warns and goes on.
+func TestConnectorSettingsIsCachedAndNotRetried(t *testing.T) {
+	httpmock.Activate()
+	defer httpmock.DeactivateAndReset()
+	baseURL := "https://api.test.streamkap.com"
+	client := newTestClient(baseURL)
+
+	httpmock.RegisterResponder(http.MethodGet, baseURL+"/sources/connectors?connector_code=mysql",
+		httpmock.NewStringResponder(http.StatusOK, `{"MySQL": [{"connector": "mysql", "config": [{"name": "a", "user_defined": true}]}]}`))
+	for range 3 {
+		settings, err := client.ConnectorSettings(context.Background(), "sources", "mysql")
+		require.NoError(t, err)
+		assert.Equal(t, map[string]bool{"a": true}, settings)
+	}
+	assert.Equal(t, 1, httpmock.GetCallCountInfo()["GET "+baseURL+"/sources/connectors?connector_code=mysql"])
+
+	httpmock.RegisterResponder(http.MethodGet, baseURL+"/sources/connectors?connector_code=oracle",
+		httpmock.NewStringResponder(http.StatusBadGateway, `<html>502 Bad Gateway</html>`))
+	_, err := client.ConnectorSettings(context.Background(), "sources", "oracle")
+	require.Error(t, err)
+	assert.Equal(t, 1, httpmock.GetCallCountInfo()["GET "+baseURL+"/sources/connectors?connector_code=oracle"])
+}

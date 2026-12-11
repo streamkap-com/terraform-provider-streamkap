@@ -93,7 +93,7 @@ func (f *sqlServerFixture) extraConfig(t *testing.T, state tfsdk.State) string {
 
 func TestExtraConfigIsSentBesideTheTypedSettingsWithItsJSONTypes(t *testing.T) {
 	f := newSQLServerFixture(t)
-	configured := `{"preserve.debezium.envelope":true,"poll.interval.ms":250,"note":"kept"}`
+	configured := `{"preserve.debezium.envelope":true,"poll.interval.ms":250,"offset":9007199254740993,"note":"kept"}`
 	plan := f.raw(map[string]string{"name": "sqlserver", "database_hostname": "sql.example.com", "extra_config": configured})
 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: f.schema, Raw: plan}}
@@ -108,8 +108,11 @@ func TestExtraConfigIsSentBesideTheTypedSettingsWithItsJSONTypes(t *testing.T) {
 	if got := f.api.sent["preserve.debezium.envelope"]; got != true {
 		t.Errorf("a JSON boolean must reach the API as a boolean, got %#v", got)
 	}
-	if got := f.api.sent["poll.interval.ms"]; got != float64(250) {
-		t.Errorf("a JSON number must reach the API as a number, got %#v", got)
+	// Past 2^53 a float64 rounds; the number must reach the API as written.
+	for key, want := range map[string]string{"poll.interval.ms": "250", "offset": "9007199254740993"} {
+		if got, _ := json.Marshal(f.api.sent[key]); string(got) != want {
+			t.Errorf("the JSON number %s must reach the API as %s, got %s", key, want, got)
+		}
 	}
 	if got := f.api.sent["database.hostname.user.defined"]; got != "sql.example.com" {
 		t.Errorf("the typed setting must still be sent, got %#v", got)
@@ -172,11 +175,13 @@ func TestReadRefreshesOnlyTheExtraKeysTheUserConfigured(t *testing.T) {
 		"changed":         "new",
 		"same":            "y",
 		"secret":          nil, // not echoed
+		"blank":           "the default the API stores for an empty value",
+		"count":           "250", // a number stored as its string
 		"connector.class": "derived by the API, never the user's",
 	}
 	state := f.raw(map[string]string{
 		"id": "source-1", "name": "sqlserver",
-		"extra_config": `{"changed":"old","same":"y","secret":"s3cret"}`,
+		"extra_config": `{"changed":"old","same":"y","secret":"s3cret","blank":"","count":250,"offset":9007199254740993}`,
 	})
 
 	resp := resource.ReadResponse{State: tfsdk.State{Schema: f.schema, Raw: state}}
@@ -185,11 +190,20 @@ func TestReadRefreshesOnlyTheExtraKeysTheUserConfigured(t *testing.T) {
 		t.Fatalf("read: %v", resp.Diagnostics)
 	}
 
+	refreshed := f.extraConfig(t, resp.State)
+	// Rewriting one key must not round a number in another.
+	if !strings.Contains(refreshed, `"offset":9007199254740993`) {
+		t.Errorf("a large number must survive the refresh as written, got %s", refreshed)
+	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(f.extraConfig(t, resp.State)), &got); err != nil {
+	if err := json.Unmarshal([]byte(refreshed), &got); err != nil {
 		t.Fatalf("extra_config in state is not JSON: %v", err)
 	}
-	want := map[string]any{"changed": "new", "same": "y", "secret": "s3cret"}
+	// A value the API stores in another form stays as configured, or every plan would show a change.
+	want := map[string]any{
+		"changed": "new", "same": "y", "secret": "s3cret", "blank": "", "count": float64(250),
+		"offset": float64(9007199254740993),
+	}
 	if len(got) != len(want) {
 		t.Fatalf("extra_config = %v, want exactly %v", got, want)
 	}

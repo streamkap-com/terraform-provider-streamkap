@@ -115,9 +115,9 @@ output "example_destination_azblob" {
 - `azblob_container_name` (String) The name of an existing blob container to use
 - `compression` (String) The compression type to use when writing data to the storage.
 - `consumer_override_max_poll_records` (Number) The maximum number of records returned in a single call to poll(). Defaults to `10000`.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets, or that your service does not accept, fails the plan. Removing a key clears that setting.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting.
 
-**Security:** This value is marked sensitive and will not appear in CLI output or logs.
+**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
 - `file_name_template` (String) The format of the filename. See documentation for more information about formatting options.
 - `file_size` (Number) Minimum size (in bytes) per file. Records are held in memory until this file size is met or the **Rotate interval** is exceeded. Defaults to `65536`.
 - `flush_size` (Number) Number of records to write per file. Defaults to `1000`.

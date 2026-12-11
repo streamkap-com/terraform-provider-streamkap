@@ -274,6 +274,12 @@ type streamkapAPI struct {
 	// endpoint simultaneously.
 	renewMu sync.Mutex
 
+	// settings caches ConnectorSettings answers for the life of the client: a
+	// plan asks once per resource, and a service's settings do not change
+	// while it runs.
+	settingsMu sync.Mutex
+	settings   map[string]map[string]bool
+
 	// retryCfg is DefaultRetryConfig() in production. Tests shrink the delays so
 	// they exercise the retry path without sleeping through a real backoff.
 	retryCfg RetryConfig

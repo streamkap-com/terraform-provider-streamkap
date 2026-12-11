@@ -1025,14 +1025,17 @@ func (g *Generator) commonFields() []FieldData {
 func extraConfigCommonField(entityType string) FieldData {
 	desc := "JSON object of extra connector settings, keyed by API setting name, for settings this " + entityType +
 		" accepts in your Streamkap service but that have no attribute of their own. " +
-		"A key that an attribute already sets, or that your service does not accept, fails the plan. " +
+		"A key that an attribute already sets is refused. A key that your service does not accept fails the plan " +
+		"when the service's settings can be read; otherwise it may be ignored. " +
 		"Removing a key clears that setting. " +
-		"This value is sensitive and will not appear in logs or CLI output."
+		"This value is sensitive: it will not appear in CLI output, and its string values are masked in debug logs."
 	mdDesc := "JSON object of extra connector settings, keyed by API setting name, for settings this " + entityType +
 		" accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. " +
-		"A key that an attribute already sets, or that your service does not accept, fails the plan. " +
+		"A key that an attribute already sets is refused. A key that your service does not accept fails the plan " +
+		"when the service's settings can be read; otherwise it may be ignored. " +
 		"Removing a key clears that setting.\n\n" +
-		"**Security:** This value is marked sensitive and will not appear in CLI output or logs."
+		"**Security:** This value is marked sensitive and will not appear in CLI output. " +
+		"Debug logs mask its string values; numbers and booleans are not masked there."
 	return FieldData{
 		GoFieldName:         "ExtraConfig",
 		GoType:              "jsontypes.Normalized",
