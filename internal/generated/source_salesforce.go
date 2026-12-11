@@ -214,5 +214,8 @@ var SourceSalesforceAPISource = APISource{
 		{Field: "private_key", ConditionField: "auth_mode", ConditionValues: []string{"jwt"}, ConditionDefault: "service", Required: true},
 	},
 	Dependencies: []APIDependency{},
-	OAuth:        APIOAuth{Enabled: true, AuthModeField: "auth_mode", AuthModeValue: "oauth", AuthModeDefault: "service", ConnectCommand: "`streamkap sources start-source-oauth-connect salesforce --environment <production|sandbox>`", HostField: ""},
+	Requirements: []APIRequirement{},
+	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "service", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
+		{AuthModeValue: "oauth", ConnectCommand: "`streamkap sources start-source-oauth-connect salesforce --environment <production|sandbox>`", BrowserPicker: false},
+	}},
 }

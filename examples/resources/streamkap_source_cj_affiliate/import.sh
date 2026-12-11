@@ -1,0 +1,1 @@
+terraform import streamkap_source_cj_affiliate.example 00000000000000000000000000

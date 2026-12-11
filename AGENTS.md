@@ -100,7 +100,7 @@ A snapshot; the canonical list is `terraform providers schema -json` or the regi
 ### Sources
 `streamkap_source_postgresql`, `mysql`, `mongodb`, `mongodbhosted`, `dynamodb`, `sqlserver`, `oracle`, `oracleaws`, `db2`, `informix` (v3), `mariadb`, `alloydb`, `documentdb`, `elasticsearch`, `planetscale`, `redis`, `s3`, `supabase`, `vitess`, `webhook`, `salesforce_webhook` (v3), `zendesk_webhook` (v3), `shopify_webhook` (v3), `stripe_webhook` (v3), `kafkadirect`.
 
-API sources: `streamkap_source_hubspot`, `salesforce`, `netsuite`, `stripe`, `zendesk`, `google_analytics`, `facebook_ads`, `google_ads`. They start by themselves; route their topics with `streamkap_topic_destination`, not `streamkap_pipeline`. An OAuth mode needs an `oauth_grant_id` from Connect, which Terraform cannot run: each resource page gives the CLI handoff.
+API sources: `streamkap_source_hubspot`, `salesforce`, `salesforce_commerce`, `netsuite`, `stripe`, `zendesk`, `freshdesk`, `ada`, `pipedrive`, `pendo`, `insiderone`, `shopify`, `cj_affiliate`, `google_analytics`, `google_ads`, `google_search_console`, `google_sheets`, `facebook_ads`, `tiktok_ads`, `sharepoint`. They start by themselves; route their topics with `streamkap_topic_destination`, not `streamkap_pipeline`. A Connect (OAuth) mode needs an `oauth_grant_id` from Connect, which Terraform cannot run: each resource page gives the CLI handoff, or the Streamkap UI for a flow that ends in a browser file picker.
 
 ### Destinations
 `streamkap_destination_snowflake`, `clickhouse`, `databricks`, `postgresql`, `mysql`, `sqlserver`, `oracle`, `db2`, `cockroachdb`, `bigquery`, `redshift`, `motherduck`, `starburst`, `s3`, `gcs`, `r2`, `azblob`, `iceberg`, `kafka`, `kafkadirect`, `httpsink`, `redis`, `weaviate` (v3), `pinecone` (v3).
