@@ -27,7 +27,7 @@ var sensitiveKeyRegex = regexp.MustCompile(`(?i)` +
 	`api[_.-]?key|private[_.-]?key|public[_.-]?key|` +
 	`access[_.-]?key|consumer[_.-]?key|service[_.-]?account|keyfile|connection[_.-]?string|` +
 	`auth|bearer|session|cookie|` +
-	`client[_.-]?secret|client[_.-]?id|sasl|pem|implementation)`)
+	`client[_.-]?secret|client[_.-]?id|sasl|pem|certificate|integration[_.-]?key|implementation)`)
 
 // Note: `implementation` masks the whole transform implementation subtree
 // (language, topic patterns and the JS/SQL body together), because an enrich

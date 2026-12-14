@@ -68,8 +68,8 @@ func SourceHubspotSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
-				MarkdownDescription: "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
+				Description:         "Current status of the API source. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Throttled, Starting, Unassigned, Unknown. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Computed:            true,
@@ -101,8 +101,8 @@ func SourceHubspotSchema() schema.Schema {
 			"auth_mode": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "How Streamkap signs in to HubSpot: paste an access token, or install Streamkap's HubSpot app with Connect with HubSpot (through the API, the oauth_grant_id Connect returns). Defaults to \"token\". Valid values: token, oauth.",
-				MarkdownDescription: "How Streamkap signs in to HubSpot: paste an access token, or install Streamkap's HubSpot app with Connect with HubSpot (through the API, the oauth_grant_id Connect returns). Defaults to `token`. Valid values: `token`, `oauth`.",
+				Description:         "How Streamkap signs in to HubSpot: paste an access token, or click Connect with HubSpot to install Streamkap's HubSpot app. Defaults to \"token\". Valid values: token, oauth.",
+				MarkdownDescription: "How Streamkap signs in to HubSpot: paste an access token, or click Connect with HubSpot to install Streamkap's HubSpot app. Defaults to `token`. Valid values: `token`, `oauth`.",
 				Default:             stringdefault.StaticString("token"),
 				Validators: []validator.String{
 					stringvalidator.OneOf("token", "oauth"),
@@ -189,5 +189,8 @@ var SourceHubspotAPISource = APISource{
 		{Field: "properties", ConditionField: "sync_all_properties", ConditionValues: []string{"false"}, ConditionDefault: "true", Required: true},
 	},
 	Dependencies: []APIDependency{},
-	OAuth:        APIOAuth{Enabled: true, AuthModeField: "auth_mode", AuthModeValue: "oauth", AuthModeDefault: "token", ConnectCommand: "`streamkap sources start-source-oauth-connect hubspot`", HostField: ""},
+	Requirements: []APIRequirement{},
+	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "token", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
+		{AuthModeValue: "oauth", ConnectCommand: "`streamkap sources start-source-oauth-connect hubspot`", BrowserPicker: false},
+	}},
 }

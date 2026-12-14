@@ -1,0 +1,1 @@
+terraform import streamkap_source_ada.example 00000000000000000000000000

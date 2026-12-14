@@ -92,6 +92,13 @@
       "sensitive": false,
       "type": "basetypes.Int64Type"
     },
+    "database_sqlserver_agent_status_query": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
     "database_user": {
       "required": false,
       "optional": true,
@@ -245,6 +252,13 @@
       "computed": true,
       "sensitive": false,
       "type": "basetypes.StringType"
+    },
+    "stream_empty_tables": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.BoolType"
     },
     "streamkap_snapshot_chunk_size_bytes": {
       "required": false,

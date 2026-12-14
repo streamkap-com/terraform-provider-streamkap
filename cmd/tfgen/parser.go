@@ -73,18 +73,19 @@ import (
 
 // ConnectorConfig represents the top-level structure of a configuration.latest.json file.
 type ConnectorConfig struct {
-	DisplayName           string          `json:"display_name"`
-	Description           string          `json:"description,omitempty"`
-	SchemaLevels          []string        `json:"schema_levels,omitempty"`
-	DebeziumConnectorName string          `json:"debezium_connector_name,omitempty"`
-	Serialisation         string          `json:"serialisation,omitempty"`
-	Metrics               []Metric        `json:"metrics,omitempty"`
-	Config                []ConfigEntry   `json:"config"`
-	APISource             bool            `json:"api_source,omitempty"`
-	APIConditions         []APICondition  `json:"-"`
-	APIDependencies       []APIDependency `json:"-"`
-	APIOAuth              APIOAuth        `json:"-"`
-	APIAuthModeField      string          `json:"-"`
+	DisplayName           string           `json:"display_name"`
+	Description           string           `json:"description,omitempty"`
+	SchemaLevels          []string         `json:"schema_levels,omitempty"`
+	DebeziumConnectorName string           `json:"debezium_connector_name,omitempty"`
+	Serialisation         string           `json:"serialisation,omitempty"`
+	Metrics               []Metric         `json:"metrics,omitempty"`
+	Config                []ConfigEntry    `json:"config"`
+	APISource             bool             `json:"api_source,omitempty"`
+	APIConditions         []APICondition   `json:"-"`
+	APIDependencies       []APIDependency  `json:"-"`
+	APIRequirements       []APIRequirement `json:"-"`
+	APIOAuth              APIOAuth         `json:"-"`
+	APIAuthModeField      string           `json:"-"`
 	// ComingSoon, when true, marks this connector as not yet generally available
 	// on the backend. Such connectors are visible in the UI but not actually
 	// deployable; we skip generating Terraform resources for them so users
@@ -110,19 +111,47 @@ type APIDependency struct {
 	Requires []string
 }
 
-// APIOAuth describes a vendor's Connect (OAuth) flow. An enabled flow with no
-// AuthModeField is the vendor's only way to sign in.
+// APIRequirement is a field the form requires by a JSON-schema if/then/else
+// rule on ConditionField: while the condition holds (ConditionField equals
+// one of ConditionValues, or a list ConditionField contains one), or, with
+// Otherwise, while it does not. UnsetHolds is whether the condition holds
+// while ConditionField is unset: by the form's default when it has one.
+type APIRequirement struct {
+	Field           string
+	ConditionField  string
+	ConditionValues []string
+	UnsetHolds      bool
+	Otherwise       bool
+	// Minimum and Maximum bound a numeric Field while the rule applies.
+	HasMinimum bool
+	Minimum    float64
+	HasMaximum bool
+	Maximum    float64
+}
+
+// APIOAuth describes a vendor's Connect (OAuth) flows. Flows with no
+// AuthModeField means Connect is the vendor's only way to sign in.
 type APIOAuth struct {
-	Enabled         bool
 	AuthModeField   string
-	AuthModeValue   string
 	AuthModeDefault string
-	// ConnectCommand is the CLI command that starts Connect, with the
-	// options this vendor's flow needs.
-	ConnectCommand string
+	// Flows has one entry per auth mode that signs in through Connect; a
+	// vendor without AuthModeField has one, with an empty AuthModeValue.
+	Flows []APIOAuthFlow
 	// HostField names the config field the grant is authorized for (the
-	// Zendesk subdomain): changing it needs a new grant.
-	HostField string
+	// Zendesk subdomain), HostScopeField the field that qualifies it (the
+	// SharePoint cloud): changing either needs a new grant.
+	HostField      string
+	HostScopeField string
+}
+
+// APIOAuthFlow is one Connect flow: the auth mode it signs in and the CLI
+// command that starts it, with the options it needs. A BrowserPicker flow
+// has no command: after consent the user picks files in a browser picker
+// (Google Sheets), which only the Streamkap UI runs.
+type APIOAuthFlow struct {
+	AuthModeValue  string
+	ConnectCommand string
+	BrowserPicker  bool
 }
 
 // Metric represents a metrics definition (primarily for sources).

@@ -512,6 +512,18 @@ func TestSchemaBackwardsCompatibility_APISources(t *testing.T) {
 		{name: "source_google_analytics", snapshotFile: "source_google_analytics_v1.json", resourceFactory: source.NewGoogleAnalyticsResource},
 		{name: "source_facebook_ads", snapshotFile: "source_facebook_ads_v1.json", resourceFactory: source.NewFacebookAdsResource},
 		{name: "source_google_ads", snapshotFile: "source_google_ads_v1.json", resourceFactory: source.NewGoogleAdsResource},
+		{name: "source_ada", snapshotFile: "source_ada_v1.json", resourceFactory: source.NewAdaResource},
+		{name: "source_cj_affiliate", snapshotFile: "source_cj_affiliate_v1.json", resourceFactory: source.NewCJAffiliateResource},
+		{name: "source_freshdesk", snapshotFile: "source_freshdesk_v1.json", resourceFactory: source.NewFreshdeskResource},
+		{name: "source_google_search_console", snapshotFile: "source_google_search_console_v1.json", resourceFactory: source.NewGoogleSearchConsoleResource},
+		{name: "source_google_sheets", snapshotFile: "source_google_sheets_v1.json", resourceFactory: source.NewGoogleSheetsResource},
+		{name: "source_insiderone", snapshotFile: "source_insiderone_v1.json", resourceFactory: source.NewInsiderOneResource},
+		{name: "source_pendo", snapshotFile: "source_pendo_v1.json", resourceFactory: source.NewPendoResource},
+		{name: "source_pipedrive", snapshotFile: "source_pipedrive_v1.json", resourceFactory: source.NewPipedriveResource},
+		{name: "source_salesforce_commerce", snapshotFile: "source_salesforce_commerce_v1.json", resourceFactory: source.NewSalesforceCommerceResource},
+		{name: "source_sharepoint", snapshotFile: "source_sharepoint_v1.json", resourceFactory: source.NewSharePointResource},
+		{name: "source_shopify", snapshotFile: "source_shopify_v1.json", resourceFactory: source.NewShopifyResource},
+		{name: "source_tiktok_ads", snapshotFile: "source_tiktok_ads_v1.json", resourceFactory: source.NewTikTokAdsResource},
 	} {
 		t.Run(tc.name, func(t *testing.T) { runSchemaCompatTest(t, tc) })
 	}
