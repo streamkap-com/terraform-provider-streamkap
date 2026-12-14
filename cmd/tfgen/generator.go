@@ -1028,7 +1028,8 @@ func extraConfigCommonField(entityType string) FieldData {
 		"A key that an attribute already sets is refused. A key that your service does not accept fails the plan " +
 		"when the service's settings can be read; otherwise it may be ignored. " +
 		"Removing a key clears that setting. Changing, adding or removing a key that can only be set when the " + entityType +
-		" is created replaces the " + entityType + ". " +
+		" is created replaces the " + entityType + ", unless the " + entityType + " already runs with that value, " +
+		"as on the first plan after an import; when its current value cannot be read, the plan updates in place and warns. " +
 		"This value is sensitive: it will not appear in CLI output, and its string values are masked in debug logs. " +
 		"So a plan does not say which key changed: a value the API stores in another form " +
 		"shows as an update, and so does the first plan after an import."
@@ -1037,7 +1038,8 @@ func extraConfigCommonField(entityType string) FieldData {
 		"A key that an attribute already sets is refused. A key that your service does not accept fails the plan " +
 		"when the service's settings can be read; otherwise it may be ignored. " +
 		"Removing a key clears that setting. Changing, adding or removing a key that can only be set when the " + entityType +
-		" is created replaces the " + entityType + ".\n\n" +
+		" is created replaces the " + entityType + ", unless the " + entityType + " already runs with that value, " +
+		"as on the first plan after an import; when its current value cannot be read, the plan updates in place and warns.\n\n" +
 		"Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form " +
 		"shows as an update, and so does the first plan after an import.\n\n" +
 		"**Security:** This value is marked sensitive and will not appear in CLI output. " +

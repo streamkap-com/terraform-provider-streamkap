@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/streamkap-com/terraform-provider-streamkap/internal/api"
 	"github.com/streamkap-com/terraform-provider-streamkap/internal/resource/shared"
@@ -166,7 +167,7 @@ func refreshExtraConfig(prior jsontypes.Normalized, response map[string]any) jso
 
 // sameSetting reports whether the API's echo is the configured value in the
 // form the API stores it: an empty string is stored as the setting's default,
-// and a number or boolean can come back as its string.
+// and a number or boolean can come back as its string, a boolean in any case.
 func sameSetting(configured, echoed any) bool {
 	if configured == "" || reflect.DeepEqual(configured, echoed) {
 		return true
@@ -175,7 +176,10 @@ func sameSetting(configured, echoed any) bool {
 	case string, float64, bool, json.Number:
 		switch echoed.(type) {
 		case string, float64, bool, json.Number:
-			return fmt.Sprint(configured) == fmt.Sprint(echoed)
+			was, is := fmt.Sprint(configured), fmt.Sprint(echoed)
+			_, configuredBool := configured.(bool)
+			_, echoedBool := echoed.(bool)
+			return was == is || ((configuredBool || echoedBool) && strings.EqualFold(was, is))
 		}
 	}
 	return false
@@ -230,28 +234,115 @@ func (r *BaseConnectorResource) validateExtraConfig(ctx context.Context, model a
 		return diags, false
 	}
 	if planned.IsUnknown() {
-		// Known only at apply, so it may change any set_once setting it can carry.
-		for key, setting := range accepted {
-			if _, typed := owners[key]; setting.SetOnce && setting.UserDefined && !typed {
-				return diags, true
-			}
-		}
-		return diags, false
+		replace = unknownExtraConfigReplaces(&diags, accepted, owners)
+		return diags, replace
 	}
-	var changed []string
+	replace = r.setOnceChangeReplaces(ctx, &diags, state, accepted, priorSettings, settings)
+	return diags, replace
+}
+
+// unknownExtraConfigReplaces reports whether a value known only at apply needs
+// a new connector: it may change any set_once setting it can carry.
+func unknownExtraConfigReplaces(diags *diag.Diagnostics, accepted map[string]api.ConnectorSetting, owners map[string]string) bool {
+	var carried []string
 	for key, setting := range accepted {
-		if setting.SetOnce && settingChanged(priorSettings, settings, key) {
+		if _, typed := owners[key]; setting.SetOnce && setting.UserDefined && !typed {
+			carried = append(carried, fmt.Sprintf("%q", key))
+		}
+	}
+	if len(carried) == 0 {
+		return false
+	}
+	sort.Strings(carried)
+	diags.AddAttributeWarning(path.Root(extraConfigAttr), "extra_config change replaces the connector",
+		fmt.Sprintf("extra_config is known only at apply, so the connector is replaced: the value may change %s, which can only be set when the connector is created.", strings.Join(carried, ", ")))
+	return true
+}
+
+// setOnceChangeReplaces reports whether the planned extra_config changes a
+// set_once setting, warning which keys force the replacement: the plan cannot
+// show them, the value is sensitive.
+func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags *diag.Diagnostics, state tfsdk.State, accepted map[string]api.ConnectorSetting, prior, planned map[string]any) bool {
+	changed, unchecked, liveErr := r.changedSetOnceKeys(ctx, state, accepted, prior, planned)
+	attribute := path.Root(extraConfigAttr)
+	if len(unchecked) > 0 {
+		reason := "the API does not return it"
+		if liveErr != nil {
+			reason = liveErr.Error()
+		}
+		diags.AddAttributeWarning(attribute, "extra_config change not planned as a replacement",
+			fmt.Sprintf("%s can only be set when the connector is created, and the connector's current value could not be read (%s), so this plan updates the connector in place. If the value differs, the connector keeps the one it was created with; replace the resource to apply it.", strings.Join(unchecked, ", "), reason))
+	}
+	if len(changed) == 0 {
+		return false
+	}
+	diags.AddAttributeWarning(attribute, "extra_config change replaces the connector",
+		fmt.Sprintf("%s can only be set when the connector is created, so changing, adding or removing it replaces the connector.", strings.Join(changed, ", ")))
+	return true
+}
+
+// changedSetOnceKeys returns, quoted and sorted, the set_once keys the plan
+// changes, and those it adds whose current value could not be read, with the
+// read's error if it failed.
+func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tfsdk.State, accepted map[string]api.ConnectorSetting, prior, planned map[string]any) (changed, unchecked []string, liveErr error) {
+	var live map[string]any
+	liveRead := false
+	for key, setting := range accepted {
+		if !setting.SetOnce {
+			continue
+		}
+		before := prior
+		_, had := prior[key]
+		if _, has := planned[key]; has && !had {
+			// Absent from state after an import or on a connector older than
+			// extra_config, so the connector may already run with this value, and
+			// replacing it to set the same value would re-snapshot a live source.
+			if !liveRead {
+				live, liveErr = r.liveConfig(ctx, state)
+				liveRead = true
+			}
+			if live[key] == nil {
+				unchecked = append(unchecked, fmt.Sprintf("%q", key))
+				continue
+			}
+			before = live
+		}
+		if settingChanged(before, planned, key) {
 			changed = append(changed, fmt.Sprintf("%q", key))
 		}
 	}
-	if len(changed) == 0 {
-		return diags, false
-	}
 	sort.Strings(changed)
-	// The plan cannot show which key forces the replacement: the value is sensitive.
-	diags.AddAttributeWarning(attribute, "extra_config change replaces the connector",
-		fmt.Sprintf("%s can only be set when the connector is created, so changing, adding or removing it replaces the connector.", strings.Join(changed, ", ")))
-	return diags, true
+	sort.Strings(unchecked)
+	return changed, unchecked, liveErr
+}
+
+// liveConfig returns the connector's current settings.
+func (r *BaseConnectorResource) liveConfig(ctx context.Context, state tfsdk.State) (map[string]any, error) {
+	var id types.String
+	if state.GetAttribute(ctx, path.Root("id"), &id).HasError() || id.ValueString() == "" {
+		return nil, errors.New("the connector ID is missing from state")
+	}
+	if r.config.GetConnectorType() == ConnectorTypeDestination {
+		destination, err := r.client.GetDestination(ctx, id.ValueString())
+		if err != nil || destination == nil {
+			return nil, liveReadError(err)
+		}
+		return destination.Config, nil
+	}
+	source, err := r.client.GetSource(ctx, id.ValueString())
+	if err != nil || source == nil {
+		return nil, liveReadError(err)
+	}
+	return source.Config, nil
+}
+
+// liveReadError names why a connector read returned nothing: an error, or no
+// connector (deleted outside Terraform).
+func liveReadError(err error) error {
+	if err != nil {
+		return err
+	}
+	return errors.New("the connector was not found")
 }
 
 // settingChanged reports whether key differs between two extra_config values,
@@ -295,7 +386,7 @@ func (r *BaseConnectorResource) checkServiceAccepts(ctx context.Context, keys []
 	accepted, err := r.client.ConnectorSettings(ctx, entity, code)
 	if err != nil {
 		diags.AddAttributeWarning(attribute, "extra_config keys were not checked",
-			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. A key your service does not accept may be ignored when the resource is saved, and a change to a setting that can only be set at create is not planned as a replacement.", err))
+			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. A key your service does not accept may be ignored when the resource is saved, and a change to a setting that can only be set at create is not planned as a replacement: plan again before applying such a change.", err))
 		return nil, diags
 	}
 	if accepted == nil {

@@ -24,6 +24,7 @@ type extraConfigAPI struct {
 	stored      map[string]any
 	settings    map[string]api.ConnectorSetting
 	settingsErr error
+	getErr      error
 }
 
 func (f *extraConfigAPI) CreateSource(_ context.Context, source api.Source) (*api.Source, error) {
@@ -37,6 +38,9 @@ func (f *extraConfigAPI) UpdateSource(_ context.Context, id string, source api.S
 }
 
 func (f *extraConfigAPI) GetSource(_ context.Context, id string) (*api.Source, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
 	return &api.Source{ID: id, Name: "sqlserver", Connector: "sqlserveraws", Config: f.stored}, nil
 }
 
@@ -272,7 +276,10 @@ func TestPlanChecksExtraConfigKeys(t *testing.T) {
 // A set_once setting keeps the value the connector was created with, and the
 // API clears a removed key by sending null, which resolves to the default. So a
 // set_once key in extra_config that changes, appears or goes away after create
-// must plan a replacement, as a typed set_once attribute does.
+// must plan a replacement, as a typed set_once attribute does. A key state does
+// not hold (after an import, or on a connector older than extra_config) is
+// compared with the live connector instead: replacing one that already runs
+// with the value would re-snapshot a live source for nothing.
 func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 	accepted := map[string]api.ConnectorSetting{
 		"preserve.debezium.envelope": {UserDefined: true, SetOnce: true},
@@ -280,21 +287,45 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 	}
 	cases := []struct {
 		name, prior, planned string
+		imported             bool
+		live                 map[string]any
+		liveErr              error
 		unknown, want        bool
+		wantWarning          string
 	}{
-		{name: "changed", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":false}`, want: true},
-		{name: "added after create", prior: `{"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250,"preserve.debezium.envelope":true}`, want: true},
+		{name: "changed", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":false}`, want: true, wantWarning: "replaces the connector"},
+		{
+			name: "added after create", prior: `{"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250,"preserve.debezium.envelope":true}`,
+			live: map[string]any{"preserve.debezium.envelope": "false"}, want: true,
+		},
+		{
+			name: "first declared after import, the connector already runs with it", imported: true,
+			planned: `{"preserve.debezium.envelope":true}`, live: map[string]any{"preserve.debezium.envelope": "true"},
+		},
+		{
+			name: "first declared after import, the connector runs with another value", imported: true,
+			planned: `{"preserve.debezium.envelope":true}`, live: map[string]any{"preserve.debezium.envelope": false}, want: true,
+		},
+		{
+			name: "first declared, the API does not return the live value", imported: true,
+			planned: `{"preserve.debezium.envelope":true}`, wantWarning: `"preserve.debezium.envelope" can only be set when the connector is created, and the connector's current value could not be read (the API does not return it)`,
+		},
+		{
+			name: "first declared, the connector read fails", imported: true, liveErr: errors.New("503 Service Unavailable"),
+			planned: `{"preserve.debezium.envelope":true}`, wantWarning: `current value could not be read (503 Service Unavailable)`,
+		},
 		{name: "removed", prior: `{"preserve.debezium.envelope":true,"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250}`, want: true},
 		{name: "extra_config removed", prior: `{"preserve.debezium.envelope":true}`, want: true},
-		{name: "unknown until apply", prior: `{"poll.interval.ms":250}`, unknown: true, want: true},
+		{name: "unknown until apply", prior: `{"poll.interval.ms":250}`, unknown: true, want: true, wantWarning: `known only at apply, so the connector is replaced: the value may change "preserve.debezium.envelope"`},
 		{name: "same value in the form the API stores", prior: `{"preserve.debezium.envelope":"true"}`, planned: `{"preserve.debezium.envelope":true}`},
+		{name: "same boolean in another case", prior: `{"preserve.debezium.envelope":"True"}`, planned: `{"preserve.debezium.envelope":true}`},
 		{name: "another key changed", prior: `{"preserve.debezium.envelope":true,"poll.interval.ms":250}`, planned: `{"preserve.debezium.envelope":true,"poll.interval.ms":500}`},
 		{name: "on create", planned: `{"preserve.debezium.envelope":true}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSQLServerFixture(t)
-			f.api.settings = accepted
+			f.api.settings, f.api.stored, f.api.getErr = accepted, tc.live, tc.liveErr
 			set := func(extra string) map[string]string {
 				values := map[string]string{"name": "sqlserver", "database_user": "sa", "database_password": "pw"}
 				if extra != "" {
@@ -307,7 +338,7 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 				plan = withUnknown(t, plan, "extra_config")
 			}
 			state := tftypes.NewValue(plan.Type(), nil)
-			if tc.prior != "" {
+			if tc.prior != "" || tc.imported {
 				values := set(tc.prior)
 				values["id"] = "source-1"
 				state = f.raw(values)
@@ -326,6 +357,13 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 			replaces := resp.RequiresReplace.Contains(path.Root("extra_config"))
 			if replaces != tc.want {
 				t.Errorf("extra_config requires replace = %v, want %v", replaces, tc.want)
+			}
+			var warnings []string
+			for _, d := range resp.Diagnostics.Warnings() {
+				warnings = append(warnings, d.Detail())
+			}
+			if tc.wantWarning != "" && !strings.Contains(strings.Join(warnings, "\n"), tc.wantWarning) {
+				t.Errorf("warnings %v do not mention %q", warnings, tc.wantWarning)
 			}
 		})
 	}

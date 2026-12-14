@@ -109,7 +109,7 @@ output "example-source-webhook-api-key" {
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `camel_source_camel_message_header_key` (String) Camel Message Header contains key field details for Kafka Message, default is 'key'. Defaults to `key`.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source, unless the source already runs with that value, as on the first plan after an import; when its current value cannot be read, the plan updates in place and warns.
 
 Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
 
