@@ -20,6 +20,43 @@ func TestNewGenerator(t *testing.T) {
 	}
 }
 
+// TestExtraConfigCommonField pins extra_config to the resources whose settings
+// come from a connector mapping, and to a shape the base connector relies on:
+// a Sensitive JSON string with no API field of its own, that the user alone sets.
+func TestExtraConfigCommonField(t *testing.T) {
+	find := func(g *Generator) *FieldData {
+		for _, field := range g.commonFields() {
+			if field.TfAttrName == "extra_config" {
+				return &field
+			}
+		}
+		return nil
+	}
+	for _, entityType := range []string{"source", "destination"} {
+		field := find(NewGenerator("/tmp", entityType))
+		if field == nil {
+			t.Fatalf("%s has no extra_config", entityType)
+		}
+		if !field.Optional || field.Computed || field.Required {
+			t.Errorf("%s extra_config must be Optional only, so an unset value plans null", entityType)
+		}
+		if !field.Sensitive || !field.IsJSONType || field.GoType != "jsontypes.Normalized" {
+			t.Errorf("%s extra_config must be a Sensitive JSON string, got %+v", entityType, field)
+		}
+		if field.APIFieldName != "" {
+			t.Errorf("%s extra_config must have no API field of its own, got %q", entityType, field.APIFieldName)
+		}
+	}
+	apiSource := NewGenerator("/tmp", "source")
+	apiSource.apiSource = true
+	if find(apiSource) != nil {
+		t.Error("an API source takes its settings from a form contract, not a connector mapping: no extra_config")
+	}
+	if find(NewGenerator("/tmp", "transform")) != nil {
+		t.Error("a transform has no connector mapping: no extra_config")
+	}
+}
+
 // TestCommonFields verifies that common fields (id, name, connector) are generated correctly.
 func TestCommonFields(t *testing.T) {
 	tests := []struct {
@@ -37,20 +74,20 @@ func TestCommonFields(t *testing.T) {
 			g := NewGenerator("/tmp", tt.entityType)
 			fields := g.commonFields()
 
-			// Sources/destinations have 6 common fields (id, name, connector, connector_status, kc_cluster_id, tags)
+			// Sources/destinations have 7 common fields (id, name, connector, connector_status, kc_cluster_id, tags, extra_config)
 			// Transforms have 4 common fields (id, name, transform_type, tags)
-			wantCount := 6
+			wantCount, tagsAt := 7, 5
 			if tt.entityType == "transform" {
-				wantCount = 4
+				wantCount, tagsAt = 4, 3
 			}
 			if len(fields) != wantCount {
 				t.Fatalf("commonFields() returned %d fields, want %d", len(fields), wantCount)
 			}
 
-			// Verify the last field is the shared `tags` attribute regardless
-			// of entity type. Set[String], Optional+Computed, no API mapping
-			// (handled separately by base connector/transform).
-			tagsField := fields[len(fields)-1]
+			// Verify the shared `tags` attribute regardless of entity type.
+			// Set[String], Optional+Computed, no API mapping (handled
+			// separately by base connector/transform).
+			tagsField := fields[tagsAt]
 			if tagsField.GoFieldName != "Tags" {
 				t.Errorf("tagsField.GoFieldName = %q, want %q", tagsField.GoFieldName, "Tags")
 			}
@@ -862,10 +899,10 @@ func TestPrepareTemplateData(t *testing.T) {
 		t.Errorf("FieldMappingsName = %q, want %q", data.FieldMappingsName, "SourcePostgresqlFieldMappings")
 	}
 
-	// Should have 6 common fields + 1 user-defined field = 7 fields total
-	// (common: id, name, connector, connector_status, kc_cluster_id, tags)
-	if len(data.Fields) != 7 {
-		t.Errorf("len(Fields) = %d, want 7", len(data.Fields))
+	// Should have 7 common fields + 1 user-defined field = 8 fields total
+	// (common: id, name, connector, connector_status, kc_cluster_id, tags, extra_config)
+	if len(data.Fields) != 8 {
+		t.Errorf("len(Fields) = %d, want 8", len(data.Fields))
 	}
 
 	// Verify imports include required packages
