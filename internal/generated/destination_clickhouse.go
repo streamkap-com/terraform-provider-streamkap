@@ -233,8 +233,8 @@ func DestinationClickhouseSchema() schema.Schema {
 			"table_name_suffix": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "Optional suffix appended to every destination table name (e.g. '__nullable' produces tables like 'customers__nullable'). Only letters, digits, and underscores are allowed.",
-				MarkdownDescription: "Optional suffix appended to every destination table name (e.g. '__nullable' produces tables like 'customers__nullable'). Only letters, digits, and underscores are allowed.",
+				Description:         "Optional suffix appended to every destination table name (e.g. '_prod' produces tables like 'customers_prod'). Only letters, digits, and underscores are allowed.",
+				MarkdownDescription: "Optional suffix appended to every destination table name (e.g. '_prod' produces tables like 'customers_prod'). Only letters, digits, and underscores are allowed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
