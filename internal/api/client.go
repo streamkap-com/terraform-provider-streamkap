@@ -253,6 +253,13 @@ type Config struct {
 // so a request issued just under the wire doesn't cross the boundary in flight.
 const tokenRenewSkew = 60 * time.Second
 
+// channelHeader tells the API a request came from Terraform, so the Activity
+// log can attribute the change. It is attribution only, not a permission.
+const (
+	channelHeader = "X-Streamkap-Channel"
+	channelValue  = "terraform"
+)
+
 type streamkapAPI struct {
 	cfg    *Config
 	client *http.Client
@@ -413,6 +420,7 @@ func (s *streamkapAPI) send(ctx context.Context, req *http.Request, result any, 
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set(channelHeader, channelValue)
 
 	if bearer != "" {
 		req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", bearer))
