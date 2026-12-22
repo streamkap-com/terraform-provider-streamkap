@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-22
+
 ### Added
 - `table_name_suffix` on `streamkap_destination_clickhouse`: an optional
   suffix appended to every destination table name (for example `__nullable`).
