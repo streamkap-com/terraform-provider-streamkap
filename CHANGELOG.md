@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `table_name_suffix` on `streamkap_destination_clickhouse`: an optional
+  suffix appended to every destination table name (for example `__nullable`).
+  Requires a Streamkap backend that supports `table.name.suffix`; on an older
+  backend the value is dropped and apply fails with an inconsistent-result error.
+
 ## [3.4.0] - 2026-12-22
 
 ### Added
