@@ -141,6 +141,13 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "table_name_suffix": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
     "tags": {
       "required": false,
       "optional": true,
