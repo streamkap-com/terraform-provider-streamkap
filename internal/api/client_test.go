@@ -61,6 +61,7 @@ func TestGetSource_Success(t *testing.T) {
 			// Verify authorization header is set
 			assert.Equal(t, "Bearer test-token", req.Header.Get("Authorization"))
 			assert.Equal(t, "application/json", req.Header.Get("Accept"))
+			assert.Equal(t, "terraform", req.Header.Get("X-Streamkap-Channel"))
 
 			response := GetSourceResponse{
 				Total:    1,
@@ -1181,6 +1182,7 @@ func TestGetAccessToken_Success(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "test-client-id", reqBody.ClientID)
 			assert.Equal(t, "test-secret", reqBody.Secret)
+			assert.Equal(t, "terraform", req.Header.Get("X-Streamkap-Channel"))
 
 			return httpmock.NewJsonResponse(http.StatusOK, expectedToken)
 		},

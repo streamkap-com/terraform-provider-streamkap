@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Request debug logs mask certificate and integration-key fields.
 
 ### Changed
+- The provider now identifies itself to the Streamkap API, so changes made
+  through Terraform are attributed to Terraform in the Activity log.
 - Updated indirect dependencies (`golang.org/x/crypto`, `golang.org/x/net`,
   `google.golang.org/grpc`, `google.golang.org/protobuf` and others) to their
   latest releases.
