@@ -400,14 +400,15 @@ func (r *BaseConnectorResource) checkServiceAccepts(ctx context.Context, keys []
 		entity = "destinations"
 	}
 	accepted, err := r.client.ConnectorSettings(ctx, entity, code)
+	const unchecked = " Unsupported keys may be ignored on save. Changes to settings that can only be set at creation are not planned as a replacement. Plan again before applying such changes."
 	if err != nil {
 		diags.AddAttributeWarning(attribute, "extra_config keys were not checked",
-			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s. A key your service does not accept may be ignored when the resource is saved, and a change to a setting that can only be set at create is not planned as a replacement: plan again before applying such a change.", err))
+			fmt.Sprintf("Could not read the settings your Streamkap service accepts for this connector: %s.", err)+unchecked)
 		return nil, diags
 	}
 	if accepted == nil {
 		diags.AddAttributeWarning(attribute, "extra_config keys were not checked",
-			fmt.Sprintf("Your Streamkap service does not list the %s connector (GET /%s/connectors?connector_code=%s), so its extra_config keys could not be checked. A key it does not accept may be ignored when the resource is saved.", code, entity, code))
+			fmt.Sprintf("Your Streamkap service does not list the %s connector (GET /%s/connectors?connector_code=%s).", code, entity, code)+unchecked)
 		return nil, diags
 	}
 	for _, key := range keys {

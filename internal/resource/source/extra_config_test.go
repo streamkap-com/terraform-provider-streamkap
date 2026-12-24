@@ -404,7 +404,8 @@ func TestPlanWarnsWhenTheServiceDoesNotListTheConnector(t *testing.T) {
 	}, &resp)
 
 	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 ||
-		!strings.Contains(resp.Diagnostics.Warnings()[0].Summary(), "were not checked") {
-		t.Errorf("want one warning that the keys were not checked, got %v", resp.Diagnostics)
+		!strings.Contains(resp.Diagnostics.Warnings()[0].Summary(), "were not checked") ||
+		!strings.Contains(resp.Diagnostics.Warnings()[0].Detail(), "replacement") {
+		t.Errorf("want one warning about unchecked keys and missed replacement, got %v", resp.Diagnostics)
 	}
 }
