@@ -136,11 +136,13 @@ output "example-destination-weaviate" {
 - `delete_enabled` (Boolean) Treat null record values as deletes. Requires Document ID Strategy to be set to either 'Kafka ID' or 'Field ID' (not 'None'). Defaults to `false`.
 - `document_id_field_name` (String) Field name containing the ID in Kafka record. Defaults to `id`.
 - `document_id_strategy` (String) Strategy to generate document IDs. Defaults to `None`. Valid values: `None`, `Kafka ID`, `Field ID`.
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the destination is created replaces the destination, unless the destination already runs with that value, as on the first plan after an import; when its current value cannot be read, the plan updates in place and warns.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this destination accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.
 
-Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
+Changing, adding or removing a key that can only be set when the destination is created replaces the destination, and the plan warns which key. A key added with the value the destination already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns. When the whole value is known only at apply, the plan replaces the destination if it has any such setting without an attribute of its own.
 
-**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
+The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. The first plan after an import shows an update.
+
+**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values; numbers and booleans are not masked there.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.
 - `max_connection_retries` (String) Maximum number of retries for connection issues. Defaults to `3`.
 - `max_timeout_retries` (String) Maximum number of retries for timeout issues. Defaults to `3`.

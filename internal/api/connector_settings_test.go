@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/jarcoal/httpmock"
 	"github.com/stretchr/testify/assert"
@@ -63,4 +64,26 @@ func TestConnectorSettingsIsCachedAndNotRetried(t *testing.T) {
 	_, err := client.ConnectorSettings(context.Background(), "sources", "oracle")
 	require.Error(t, err)
 	assert.Equal(t, 1, httpmock.GetCallCountInfo()["GET "+baseURL+"/sources/connectors?connector_code=oracle"])
+}
+
+// The lookup only feeds an early check, so an API that accepts the request and
+// never answers must not hang the plan, which sets no deadline of its own.
+func TestConnectorSettingsGivesUpOnAnAPIThatDoesNotAnswer(t *testing.T) {
+	httpmock.Activate()
+	defer httpmock.DeactivateAndReset()
+	baseURL := "https://api.test.streamkap.com"
+	client := newTestClient(baseURL)
+
+	var remaining time.Duration
+	httpmock.RegisterResponder(http.MethodGet, baseURL+"/sources/connectors?connector_code=mysql",
+		func(req *http.Request) (*http.Response, error) {
+			if deadline, ok := req.Context().Deadline(); ok {
+				remaining = time.Until(deadline)
+			}
+			return nil, context.DeadlineExceeded
+		})
+	_, err := client.ConnectorSettings(context.Background(), "sources", "mysql")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Positive(t, remaining, "the request must carry a deadline")
+	assert.LessOrEqual(t, remaining, 30*time.Second)
 }

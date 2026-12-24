@@ -141,14 +141,8 @@ func refreshExtraConfig(prior types.String, response map[string]any) types.Strin
 	if err != nil || settings == nil {
 		return prior
 	}
-	// Compared as the response is decoded (numbers as float64); settings keeps
-	// the configured numbers exact for the keys that are written back as they are.
-	var comparable map[string]any
-	if json.Unmarshal([]byte(prior.ValueString()), &comparable) != nil {
-		return prior
-	}
 	changed := false
-	for key, configured := range comparable {
+	for key, configured := range settings {
 		echoed, ok := response[key]
 		if !ok || echoed == nil || configured == nil || sameSetting(configured, echoed) {
 			continue
@@ -170,7 +164,7 @@ func refreshExtraConfig(prior types.String, response map[string]any) types.Strin
 // form the API stores it: an empty string is stored as the setting's default,
 // and a number or boolean can come back as its string, a boolean in any case.
 func sameSetting(configured, echoed any) bool {
-	if configured == "" || reflect.DeepEqual(configured, echoed) {
+	if configured == "" || reflect.DeepEqual(configured, echoed) || reflect.DeepEqual(asEchoed(configured), echoed) {
 		return true
 	}
 	_, configuredBool := configured.(bool)
@@ -185,6 +179,21 @@ func sameSetting(configured, echoed any) bool {
 	}
 	left, right := settingNumber(configured), settingNumber(echoed)
 	return left != nil && right != nil && left.Cmp(right) == 0
+}
+
+// asEchoed decodes a configured value the way the client decodes the API's
+// response, with numbers as float64, so a number the response rounded, or one
+// inside a list or object, matches its echo.
+func asEchoed(configured any) any {
+	encoded, err := json.Marshal(configured)
+	if err != nil {
+		return configured
+	}
+	var decoded any
+	if json.Unmarshal(encoded, &decoded) != nil {
+		return configured
+	}
+	return decoded
 }
 
 // An equivalent decimal spelling must not replace a source after import.
@@ -253,7 +262,7 @@ func (r *BaseConnectorResource) validateExtraConfig(ctx context.Context, model a
 		replace = unknownExtraConfigReplaces(&diags, accepted, owners)
 		return diags, replace
 	}
-	replace = r.setOnceChangeReplaces(ctx, &diags, state, accepted, priorSettings, settings)
+	replace = r.setOnceChangeReplaces(ctx, &diags, state, accepted, owners, priorSettings, settings)
 	return diags, replace
 }
 
@@ -278,8 +287,8 @@ func unknownExtraConfigReplaces(diags *diag.Diagnostics, accepted map[string]api
 // setOnceChangeReplaces reports whether the planned extra_config changes a
 // set_once setting, warning which keys force the replacement: the plan cannot
 // show them, the value is sensitive.
-func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags *diag.Diagnostics, state tfsdk.State, accepted map[string]api.ConnectorSetting, prior, planned map[string]any) bool {
-	changed, unchecked, liveErr := r.changedSetOnceKeys(ctx, state, accepted, prior, planned)
+func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags *diag.Diagnostics, state tfsdk.State, accepted map[string]api.ConnectorSetting, owners map[string]string, prior, planned map[string]any) bool {
+	changed, unchecked, liveErr := r.changedSetOnceKeys(ctx, state, accepted, owners, prior, planned)
 	attribute := path.Root(extraConfigAttr)
 	if len(unchecked) > 0 {
 		reason := "the API does not return it"
@@ -299,17 +308,18 @@ func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags
 
 // changedSetOnceKeys returns, quoted and sorted, the set_once keys the plan
 // changes, and those it adds whose current value could not be read, with the
-// read's error if it failed.
-func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tfsdk.State, accepted map[string]api.ConnectorSetting, prior, planned map[string]any) (changed, unchecked []string, liveErr error) {
+// read's error if it failed. A null leaves the setting at its default, so it
+// counts as absent. A key its own attribute sets is left to that attribute's
+// RequiresReplace: moving the value there must not replace the connector.
+func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tfsdk.State, accepted map[string]api.ConnectorSetting, owners map[string]string, prior, planned map[string]any) (changed, unchecked []string, liveErr error) {
 	var live map[string]any
 	liveRead := false
 	for key, setting := range accepted {
-		if !setting.SetOnce {
+		if _, typed := owners[key]; typed || !setting.SetOnce {
 			continue
 		}
 		before := prior
-		_, had := prior[key]
-		if _, has := planned[key]; has && !had {
+		if planned[key] != nil && prior[key] == nil {
 			// Absent from state after an import or on a connector older than
 			// extra_config, so the connector may already run with this value, and
 			// replacing it to set the same value would re-snapshot a live source.
@@ -362,12 +372,12 @@ func liveReadError(err error) error {
 }
 
 // settingChanged reports whether key differs between two extra_config values,
-// counting a value in the form the API stores it (true as "true") as the same.
+// counting a value in the form the API stores it (true as "true") as the same,
+// and a null as absent.
 func settingChanged(before, after map[string]any, key string) bool {
-	was, had := before[key]
-	is, has := after[key]
-	if had != has {
-		return true
+	was, is := before[key], after[key]
+	if was == nil || is == nil {
+		return was != is
 	}
 	return !reflect.DeepEqual(was, is) && (is == "" || !sameSetting(is, was))
 }

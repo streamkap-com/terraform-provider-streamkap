@@ -4,7 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"time"
 )
+
+// connectorSettingsTimeout bounds the lookup: the HTTP client has no timeout
+// of its own, and a plan sets no deadline.
+const connectorSettingsTimeout = 15 * time.Second
 
 // ConnectorSetting is how the caller's service treats one config setting.
 type ConnectorSetting struct {
@@ -25,6 +30,8 @@ func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorC
 	if ok {
 		return cached, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, connectorSettingsTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(
 		ctx, http.MethodGet, s.cfg.BaseURL+"/"+entity+"/connectors?connector_code="+url.QueryEscape(connectorCode), http.NoBody)
 	if err != nil {
@@ -40,7 +47,9 @@ func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorC
 		} `json:"config"`
 	}
 	// Not retried: the caller only checks keys early and falls back to a
-	// warning, so an unreachable API must cost one request, not a backoff.
+	// warning, so an unreachable API must cost one request, not a backoff. Not
+	// cached either: without the answer a plan skips the replacement check, and
+	// one failed request must not skip it for every resource.
 	if err := s.do(ctx, req, &resp, true); err != nil {
 		return nil, err
 	}

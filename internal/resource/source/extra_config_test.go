@@ -218,6 +218,28 @@ func TestReadRefreshesOnlyTheExtraKeysTheUserConfigured(t *testing.T) {
 	}
 }
 
+// The API can return a number as its string. State must keep the number as
+// configured, exact digits included, or every plan would show a change.
+func TestReadKeepsANumberTheAPIReturnsAsItsExactString(t *testing.T) {
+	for _, number := range []string{"9007199254740993", "0.12345678901234567890"} {
+		t.Run(number, func(t *testing.T) {
+			f := newSQLServerFixture(t)
+			f.api.stored = map[string]any{"offset": number}
+			configured := `{"offset":` + number + `}`
+			state := f.raw(map[string]string{"id": "source-1", "name": "sqlserver", "extra_config": configured})
+
+			resp := resource.ReadResponse{State: tfsdk.State{Schema: f.schema, Raw: state}}
+			f.resource.Read(context.Background(), resource.ReadRequest{State: tfsdk.State{Schema: f.schema, Raw: state}}, &resp)
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("read: %v", resp.Diagnostics)
+			}
+			if got := f.extraConfig(t, resp.State); got != configured {
+				t.Errorf("extra_config = %s, want it unchanged: %s", got, configured)
+			}
+		})
+	}
+}
+
 func TestPlanChecksExtraConfigKeys(t *testing.T) {
 	accepted := map[string]api.ConnectorSetting{"preserve.debezium.envelope": {UserDefined: true}, "connector.class": {}}
 	cases := []struct {
@@ -289,6 +311,8 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 		"preserve.debezium.envelope": {UserDefined: true, SetOnce: true},
 		"snapshot.size":              {UserDefined: true, SetOnce: true},
 		"poll.interval.ms":           {UserDefined: true},
+		// Set by the database_hostname attribute.
+		"database.hostname.user.defined": {UserDefined: true, SetOnce: true},
 	}
 	cases := []struct {
 		name, prior, planned string
@@ -325,6 +349,12 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 		},
 		{name: "removed", prior: `{"preserve.debezium.envelope":true,"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250}`, want: true},
 		{name: "extra_config removed", prior: `{"preserve.debezium.envelope":true}`, want: true},
+		{name: "null added, the connector runs with the default", imported: true, planned: `{"preserve.debezium.envelope":null}`, live: map[string]any{"preserve.debezium.envelope": "false"}},
+		{name: "null removed", prior: `{"preserve.debezium.envelope":null}`, planned: `{}`, live: map[string]any{"preserve.debezium.envelope": "false"}},
+		{name: "changed to null", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":null}`, want: true, wantWarning: "replaces the connector"},
+		{name: "moved to its own attribute", prior: `{"database.hostname.user.defined":"sql.example.com"}`},
+		{name: "same large integer after import", imported: true, planned: `{"snapshot.size":9007199254740993}`, live: map[string]any{"snapshot.size": float64(9007199254740993)}},
+		{name: "same list of numbers after import", imported: true, planned: `{"snapshot.size":[1,2]}`, live: map[string]any{"snapshot.size": []any{float64(1), float64(2)}}},
 		{name: "unknown until apply", prior: `{"poll.interval.ms":250}`, unknown: true, want: true, wantWarning: `known only at apply, so the connector is replaced: the value may change "preserve.debezium.envelope"`},
 		{name: "same value in the form the API stores", prior: `{"preserve.debezium.envelope":"true"}`, planned: `{"preserve.debezium.envelope":true}`},
 		{name: "same boolean in another case", prior: `{"preserve.debezium.envelope":"True"}`, planned: `{"preserve.debezium.envelope":true}`},

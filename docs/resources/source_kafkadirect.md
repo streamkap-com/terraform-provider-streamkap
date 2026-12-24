@@ -89,11 +89,13 @@ output "example-source-kafkadirect" {
 
 ### Optional
 
-- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key clears that setting. Changing, adding or removing a key that can only be set when the source is created replaces the source, unless the source already runs with that value, as on the first plan after an import; when its current value cannot be read, the plan updates in place and warns.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.
 
-Because the value is sensitive, a plan does not say which key changed: a value the API stores in another form shows as an update, and so does the first plan after an import.
+Changing, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own.
 
-**Security:** This value is marked sensitive and will not appear in CLI output. Debug logs mask its string values; numbers and booleans are not masked there.
+The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. The first plan after an import shows an update.
+
+**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values; numbers and booleans are not masked there.
 - `format` (String) The serialised format of the data written to the Kafka topic. Defaults to `string`. Valid values: `json`, `string`, `avro`.
 - `kafka_format` (String, Deprecated) DEPRECATED: Use 'format' instead.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.

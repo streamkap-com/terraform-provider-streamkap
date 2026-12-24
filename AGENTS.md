@@ -132,7 +132,14 @@ resource "streamkap_source_postgresql" "orders" {
 
 Look up existing tag IDs with the `streamkap_tags` data source (`filter_name`, `filter_type` or `filter_ids`) instead of hardcoding them, and check the results match the intended tags before using their IDs.
 
-**Extra settings**: a source or destination (not an API source) takes `extra_config`, a JSON object keyed by API setting name, for a setting your Streamkap service accepts that has no attribute of its own. Use the typed attribute whenever one exists: the plan fails for a key an attribute already sets, and for a key your service does not accept. The value is sensitive as a whole, so a plan shows that it changed, not which key. Write it with `jsonencode`: Terraform compares the text, so reformatting a hand-written JSON string plans an update. Changing, adding or removing a key the service marks `set_once` replaces the connector, as a typed `set_once` attribute does. Declaring one the connector already runs with, as on the first plan after an import, does not; when its current value cannot be read, the plan updates in place and warns.
+**Extra settings**: a source or destination (not an API source) takes `extra_config`, a JSON object keyed by API setting name, for a setting your Streamkap service accepts that has no attribute of its own. Use the typed attribute whenever one exists: the plan fails for a key an attribute already sets, and for a key your service does not accept. The value is sensitive as a whole: the plan diff shows that it changed, not which key, while state and `terraform show -json` hold it in the clear. Write it with `jsonencode`: Terraform compares the text, so reformatting a hand-written JSON string plans an update; an equivalent value from the API, such as a number returned as a string, does not. A null, like a removed key, returns the setting to its default.
+
+Changing, adding or removing an `extra_config` key the service marks `set_once` replaces the connector, as a typed `set_once` attribute does, and a plan warning names the key. These do not follow that rule:
+- Declaring a key with the value the connector already runs with, as on the first plan after an import, updates in place.
+- Moving a key to an attribute that now sets it leaves the decision to that attribute.
+- When the current value cannot be read, the plan updates in place and warns.
+- When the service's settings cannot be read, the plan skips the check and warns.
+- When `extra_config` is unknown at plan time, the plan replaces the connector if it has a `set_once` setting without an attribute of its own.
 
 ```hcl
 resource "streamkap_source_oracle" "orders" {
