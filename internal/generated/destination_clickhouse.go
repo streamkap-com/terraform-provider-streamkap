@@ -42,6 +42,7 @@ type DestinationClickhouseModel struct {
 	SSL                                              types.Bool                                    `tfsdk:"ssl"`
 	ClickhouseJsonSupport                            types.Bool                                    `tfsdk:"clickhouse_json_support"`
 	TableNamePrefix                                  types.String                                  `tfsdk:"table_name_prefix"`
+	TableNameSuffix                                  types.String                                  `tfsdk:"table_name_suffix"`
 	SchemaEvolution                                  types.String                                  `tfsdk:"schema_evolution"`
 	ConsumerOverrideMaxPollRecords                   types.Int64                                   `tfsdk:"consumer_override_max_poll_records"`
 	PreserveNullValues                               types.Bool                                    `tfsdk:"preserve_null_values"`
@@ -235,6 +236,15 @@ func DestinationClickhouseSchema() schema.Schema {
 				Computed:            true,
 				Description:         "Optional prefix prepended to every destination table name (e.g. 'prod_' produces tables like 'prod_customers'). Only letters, digits, and underscores are allowed.",
 				MarkdownDescription: "Optional prefix prepended to every destination table name (e.g. 'prod_' produces tables like 'prod_customers'). Only letters, digits, and underscores are allowed.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"table_name_suffix": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Optional suffix appended to every destination table name (e.g. '_prod' produces tables like 'customers_prod'). Only letters, digits, and underscores are allowed.",
+				MarkdownDescription: "Optional suffix appended to every destination table name (e.g. '_prod' produces tables like 'customers_prod'). Only letters, digits, and underscores are allowed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -666,6 +676,7 @@ var DestinationClickhouseFieldMappings = map[string]string{
 	"ssl":                                "ssl",
 	"clickhouse_json_support":            "clickhouse.json.support",
 	"table_name_prefix":                  "table.name.prefix",
+	"table_name_suffix":                  "table.name.suffix",
 	"schema_evolution":                   "schema.evolution",
 	"consumer_override_max_poll_records": "consumer.override.max.poll.records",
 	"preserve_null_values":               "preserve.null.values",

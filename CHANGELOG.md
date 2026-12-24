@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-22
+
+### Added
+- `table_name_suffix` on `streamkap_destination_clickhouse`: an optional
+  suffix appended to every destination table name (for example `__nullable`).
+  Requires a Streamkap backend that supports `table.name.suffix`; on an older
+  backend the value is dropped and apply fails with an inconsistent-result error.
+
+## [3.4.0] - 2026-12-22
+
 ### Added
 - API sources: `streamkap_source_ada`, `streamkap_source_cj_affiliate`,
   `streamkap_source_freshdesk`, `streamkap_source_google_search_console`,
@@ -57,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Request debug logs mask certificate and integration-key fields.
 
 ### Changed
+- The provider now identifies itself to the Streamkap API, so changes made
+  through Terraform are attributed to Terraform in the Activity log.
 - Updated indirect dependencies (`golang.org/x/crypto`, `golang.org/x/net`,
   `google.golang.org/grpc`, `google.golang.org/protobuf` and others) to their
   latest releases.
