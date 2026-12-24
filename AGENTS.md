@@ -136,9 +136,10 @@ Look up existing tag IDs with the `streamkap_tags` data source (`filter_name`, `
 
 Changing, adding or removing an `extra_config` key the service marks `set_once` replaces the connector, as a typed `set_once` attribute does, and a plan warning names the key. These do not follow that rule:
 - Declaring a key with the value the connector already runs with, as on the first plan after an import, updates in place.
+- Adding a key as null updates in place, and warns when the connector has a value for it.
 - Moving a key to an attribute that now sets it leaves the decision to that attribute.
 - When the current value cannot be read, the plan updates in place and warns.
-- When the service's settings cannot be read, the plan skips the check and warns.
+- When the service's settings cannot be read, the plan skips the check and warns: plan again before applying.
 - When `extra_config` is unknown at plan time, the plan replaces the connector if it has a `set_once` setting without an attribute of its own.
 
 ```hcl

@@ -1028,13 +1028,13 @@ func extraConfigCommonField(entityType string) FieldData {
 		"Changing, adding or removing a key that can only be set when the " + entityType + " is created replaces the " + entityType +
 		", and the plan warns which key. A key added with the value the " + entityType + " already runs with, " +
 		"as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; " +
-		"when the service's settings cannot be read, the plan skips this check and warns. " +
+		"when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. " +
 		"When the whole value is known only at apply, the plan replaces the " + entityType +
 		" if it has any such setting without an attribute of its own.\n\n" +
 		"The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, " +
-		"does not show as a change. The first plan after an import shows an update.\n\n" +
+		"does not show as a change. With `extra_config` set, the first plan after an import shows an update.\n\n" +
 		"**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. " +
-		"Debug logs mask its string values; numbers and booleans are not masked there."
+		"Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked."
 	// The plain description is the same text without the Markdown.
 	desc := strings.NewReplacer("\n\n", " ", "`", "", "**", "").Replace(mdDesc)
 	return FieldData{

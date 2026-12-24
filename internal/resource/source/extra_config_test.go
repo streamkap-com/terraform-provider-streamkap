@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -25,6 +26,7 @@ type extraConfigAPI struct {
 	settings    map[string]api.ConnectorSetting
 	settingsErr error
 	getErr      error
+	getDeadline time.Time // zero when the read carried none
 }
 
 func (f *extraConfigAPI) CreateSource(_ context.Context, source api.Source) (*api.Source, error) {
@@ -37,7 +39,8 @@ func (f *extraConfigAPI) UpdateSource(_ context.Context, id string, source api.S
 	return &api.Source{ID: id, Name: source.Name, Connector: source.Connector, Config: f.stored}, nil
 }
 
-func (f *extraConfigAPI) GetSource(_ context.Context, id string) (*api.Source, error) {
+func (f *extraConfigAPI) GetSource(ctx context.Context, id string) (*api.Source, error) {
+	f.getDeadline, _ = ctx.Deadline()
 	if f.getErr != nil {
 		return nil, f.getErr
 	}
@@ -321,6 +324,7 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 		liveErr              error
 		unknown, want        bool
 		wantWarning          string
+		noWarning            bool
 	}{
 		{name: "changed", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":false}`, want: true, wantWarning: "replaces the connector"},
 		{name: "same number after import", imported: true, planned: `{"snapshot.size":5.0}`, live: map[string]any{"snapshot.size": float64(5)}},
@@ -349,7 +353,19 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 		},
 		{name: "removed", prior: `{"preserve.debezium.envelope":true,"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250}`, want: true},
 		{name: "extra_config removed", prior: `{"preserve.debezium.envelope":true}`, want: true},
-		{name: "null added, the connector runs with the default", imported: true, planned: `{"preserve.debezium.envelope":null}`, live: map[string]any{"preserve.debezium.envelope": "false"}},
+		{
+			name: "null added, the connector has a value", imported: true, planned: `{"preserve.debezium.envelope":null}`,
+			live: map[string]any{"preserve.debezium.envelope": "false"}, wantWarning: `"preserve.debezium.envelope" is null, and the connector has a value for it now`,
+		},
+		{name: "null added, the connector has no value", imported: true, planned: `{"preserve.debezium.envelope":null}`, noWarning: true},
+		{
+			name: "null added, the connector read fails", imported: true, liveErr: errors.New("503 Service Unavailable"),
+			planned: `{"preserve.debezium.envelope":null}`, wantWarning: `current value could not be read (503 Service Unavailable)`,
+		},
+		{
+			name: "null kept", prior: `{"preserve.debezium.envelope":null}`, planned: `{"preserve.debezium.envelope":null,"poll.interval.ms":250}`,
+			live: map[string]any{"preserve.debezium.envelope": "false"}, noWarning: true,
+		},
 		{name: "null removed", prior: `{"preserve.debezium.envelope":null}`, planned: `{}`, live: map[string]any{"preserve.debezium.envelope": "false"}},
 		{name: "changed to null", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":null}`, want: true, wantWarning: "replaces the connector"},
 		{name: "moved to its own attribute", prior: `{"database.hostname.user.defined":"sql.example.com"}`},
@@ -404,7 +420,37 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 			if tc.wantWarning != "" && !strings.Contains(strings.Join(warnings, "\n"), tc.wantWarning) {
 				t.Errorf("warnings %v do not mention %q", warnings, tc.wantWarning)
 			}
+			if tc.noWarning && len(warnings) > 0 {
+				t.Errorf("unexpected warnings: %v", warnings)
+			}
 		})
+	}
+}
+
+// Reading the live connector only refines the replacement check, so an API that
+// never answers must not hang the plan, which sets no deadline of its own.
+func TestPlanGivesUpOnALiveReadThatDoesNotAnswer(t *testing.T) {
+	f := newSQLServerFixture(t)
+	f.api.settings = map[string]api.ConnectorSetting{"preserve.debezium.envelope": {UserDefined: true, SetOnce: true}}
+	f.api.getErr = context.DeadlineExceeded
+	values := map[string]string{"id": "source-1", "name": "sqlserver", "database_user": "sa", "database_password": "pw"}
+	state := f.raw(values)
+	values["extra_config"] = `{"preserve.debezium.envelope":true}`
+	plan := f.raw(values)
+
+	resp := resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: f.schema, Raw: plan}}
+	f.resource.(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), resource.ModifyPlanRequest{
+		Config: tfsdk.Config{Schema: f.schema, Raw: plan},
+		Plan:   tfsdk.Plan{Schema: f.schema, Raw: plan},
+		State:  tfsdk.State{Schema: f.schema, Raw: state},
+	}, &resp)
+
+	if f.api.getDeadline.IsZero() {
+		t.Error("the live read must carry a deadline")
+	}
+	if resp.Diagnostics.HasError() || len(resp.RequiresReplace) > 0 || resp.Diagnostics.WarningsCount() != 1 ||
+		!strings.Contains(resp.Diagnostics.Warnings()[0].Detail(), "could not be read (context deadline exceeded)") {
+		t.Errorf("want an in-place update with a warning, got replace %v and %v", resp.RequiresReplace, resp.Diagnostics)
 	}
 }
 

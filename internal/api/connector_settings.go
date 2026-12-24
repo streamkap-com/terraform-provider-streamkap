@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// connectorSettingsTimeout bounds the lookup: the HTTP client has no timeout
-// of its own, and a plan sets no deadline.
-const connectorSettingsTimeout = 15 * time.Second
+// PlanLookupTimeout bounds a read that only refines a plan: the HTTP client has
+// no timeout of its own, and a plan sets no deadline.
+const PlanLookupTimeout = 15 * time.Second
 
 // ConnectorSetting is how the caller's service treats one config setting.
 type ConnectorSetting struct {
@@ -30,7 +30,7 @@ func (s *streamkapAPI) ConnectorSettings(ctx context.Context, entity, connectorC
 	if ok {
 		return cached, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, connectorSettingsTimeout)
+	ctx, cancel := context.WithTimeout(ctx, PlanLookupTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(
 		ctx, http.MethodGet, s.cfg.BaseURL+"/"+entity+"/connectors?connector_code="+url.QueryEscape(connectorCode), http.NoBody)

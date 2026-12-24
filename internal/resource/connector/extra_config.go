@@ -288,7 +288,7 @@ func unknownExtraConfigReplaces(diags *diag.Diagnostics, accepted map[string]api
 // set_once setting, warning which keys force the replacement: the plan cannot
 // show them, the value is sensitive.
 func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags *diag.Diagnostics, state tfsdk.State, accepted map[string]api.ConnectorSetting, owners map[string]string, prior, planned map[string]any) bool {
-	changed, unchecked, liveErr := r.changedSetOnceKeys(ctx, state, accepted, owners, prior, planned)
+	changed, reset, unchecked, liveErr := r.changedSetOnceKeys(ctx, state, accepted, owners, prior, planned)
 	attribute := path.Root(extraConfigAttr)
 	if len(unchecked) > 0 {
 		reason := "the API does not return it"
@@ -297,6 +297,10 @@ func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags
 		}
 		diags.AddAttributeWarning(attribute, "extra_config change not planned as a replacement",
 			fmt.Sprintf("%s can only be set when the connector is created, and the connector's current value could not be read (%s), so this plan updates the connector in place. Check the current value before applying. If it differs, replace the resource.", strings.Join(unchecked, ", "), reason))
+	}
+	if len(reset) > 0 {
+		diags.AddAttributeWarning(attribute, "extra_config null resets a setting",
+			fmt.Sprintf("%s is null, and the connector has a value for it now. The save returns it to its default in place, though it can only be set when the connector is created. Check the current value before applying.", strings.Join(reset, ", ")))
 	}
 	if len(changed) == 0 {
 		return false
@@ -307,11 +311,13 @@ func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags
 }
 
 // changedSetOnceKeys returns, quoted and sorted, the set_once keys the plan
-// changes, and those it adds whose current value could not be read, with the
-// read's error if it failed. A null leaves the setting at its default, so it
-// counts as absent. A key its own attribute sets is left to that attribute's
-// RequiresReplace: moving the value there must not replace the connector.
-func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tfsdk.State, accepted map[string]api.ConnectorSetting, owners map[string]string, prior, planned map[string]any) (changed, unchecked []string, liveErr error) {
+// changes, those it adds as null while the connector has a value, and those it
+// adds whose current value could not be read, with the read's error if it
+// failed. A null returns the setting to its default, so it counts as absent;
+// the live value may be that default, so an added null never replaces. A key
+// its own attribute sets is left to that attribute's RequiresReplace: moving
+// the value there must not replace the connector.
+func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tfsdk.State, accepted map[string]api.ConnectorSetting, owners map[string]string, prior, planned map[string]any) (changed, reset, unchecked []string, liveErr error) {
 	var live map[string]any
 	liveRead := false
 	for key, setting := range accepted {
@@ -319,7 +325,9 @@ func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tf
 			continue
 		}
 		before := prior
-		if planned[key] != nil && prior[key] == nil {
+		value, declared := planned[key]
+		_, held := prior[key]
+		if declared && prior[key] == nil && (value != nil || !held) {
 			// Absent from state after an import or on a connector older than
 			// extra_config, so the connector may already run with this value, and
 			// replacing it to set the same value would re-snapshot a live source.
@@ -328,7 +336,13 @@ func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tf
 				liveRead = true
 			}
 			if live[key] == nil {
-				unchecked = append(unchecked, fmt.Sprintf("%q", key))
+				if value != nil || liveErr != nil {
+					unchecked = append(unchecked, fmt.Sprintf("%q", key))
+				}
+				continue
+			}
+			if value == nil {
+				reset = append(reset, fmt.Sprintf("%q", key))
 				continue
 			}
 			before = live
@@ -338,8 +352,9 @@ func (r *BaseConnectorResource) changedSetOnceKeys(ctx context.Context, state tf
 		}
 	}
 	sort.Strings(changed)
+	sort.Strings(reset)
 	sort.Strings(unchecked)
-	return changed, unchecked, liveErr
+	return changed, reset, unchecked, liveErr
 }
 
 // liveConfig returns the connector's current settings.
@@ -348,6 +363,8 @@ func (r *BaseConnectorResource) liveConfig(ctx context.Context, state tfsdk.Stat
 	if state.GetAttribute(ctx, path.Root("id"), &id).HasError() || id.ValueString() == "" {
 		return nil, errors.New("the connector ID is missing from state")
 	}
+	ctx, cancel := context.WithTimeout(ctx, api.PlanLookupTimeout)
+	defer cancel()
 	if r.config.GetConnectorType() == ConnectorTypeDestination {
 		destination, err := r.client.GetDestination(ctx, id.ValueString())
 		if err != nil || destination == nil {
