@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which key; declaring one the connector already runs with, as after an
   import, does not.
 
+### Fixed
+- S3 destinations now send and read back the configured `format_output_envelope`
+  setting even when the CDC formatter disables wrapping. This prevents an
+  inconsistent result after apply. Requires a backend that supports
+  `format.output.envelope.user.defined`.
+
 ## [3.5.0] - 2026-12-22
 
 ### Added
