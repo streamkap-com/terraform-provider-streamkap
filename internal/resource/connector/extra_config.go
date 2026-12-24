@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"math/big"
 	"reflect"
 	"sort"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -26,24 +27,24 @@ const extraConfigAttr = "extra_config"
 
 // extraConfigOf returns the model's extra_config, null when the resource has
 // none (API sources).
-func extraConfigOf(model any) jsontypes.Normalized {
-	if value, ok := shared.CaptureFields(model, []string{extraConfigAttr})[extraConfigAttr].(jsontypes.Normalized); ok {
+func extraConfigOf(model any) types.String {
+	if value, ok := shared.CaptureFields(model, []string{extraConfigAttr})[extraConfigAttr].(types.String); ok {
 		return value
 	}
-	return jsontypes.NewNormalizedNull()
+	return types.StringNull()
 }
 
 // decodeExtraConfig returns the configured settings; nil for a null or
 // unknown value. Numbers stay json.Number, so an integer past 2^53 reaches the
 // API as written instead of rounded through float64.
-func decodeExtraConfig(value jsontypes.Normalized) (map[string]any, error) {
+func decodeExtraConfig(value types.String) (map[string]any, error) {
 	if value.IsNull() || value.IsUnknown() {
 		return nil, nil
 	}
 	decoder := json.NewDecoder(strings.NewReader(value.ValueString()))
 	decoder.UseNumber()
 	var settings map[string]any
-	if err := decoder.Decode(&settings); err != nil || settings == nil || decoder.More() {
+	if err := decoder.Decode(&settings); err != nil || settings == nil || decoder.Decode(new(any)) != io.EOF {
 		return nil, errors.New(`extra_config must be a JSON object, such as jsonencode({ "setting.name" = "value" })`)
 	}
 	return settings, nil
@@ -80,7 +81,7 @@ func sortedKeys(settings map[string]any) []string {
 // extraConfigStrings returns every string in an extra_config value. The
 // attribute is Sensitive as a whole, and a setting's name need not say it is a
 // credential, so each one is named as a sent secret for errors and debug logs.
-func extraConfigStrings(value jsontypes.Normalized) []string {
+func extraConfigStrings(value types.String) []string {
 	settings, _ := decodeExtraConfig(value)
 	var found []string
 	var walk func(v any)
@@ -121,8 +122,8 @@ func (r *BaseConnectorResource) clearDroppedExtraConfig(ctx context.Context, con
 
 // stateExtraConfig returns extra_config from state: null when the resource has
 // none (API sources) or is being created.
-func (r *BaseConnectorResource) stateExtraConfig(ctx context.Context, state tfsdk.State) (jsontypes.Normalized, diag.Diagnostics) {
-	prior := jsontypes.NewNormalizedNull()
+func (r *BaseConnectorResource) stateExtraConfig(ctx context.Context, state tfsdk.State) (types.String, diag.Diagnostics) {
+	prior := types.StringNull()
 	var diags diag.Diagnostics
 	if _, has := r.config.GetSchema().Attributes[extraConfigAttr]; has && !state.Raw.IsNull() {
 		diags.Append(state.GetAttribute(ctx, path.Root(extraConfigAttr), &prior)...)
@@ -135,7 +136,7 @@ func (r *BaseConnectorResource) stateExtraConfig(ctx context.Context, state tfsd
 // setting the API does not echo (a secret) keeps its configured value, as
 // typed secrets do; so does one the API stores in another form, which would
 // otherwise differ from the configuration on every plan.
-func refreshExtraConfig(prior jsontypes.Normalized, response map[string]any) jsontypes.Normalized {
+func refreshExtraConfig(prior types.String, response map[string]any) types.String {
 	settings, err := decodeExtraConfig(prior)
 	if err != nil || settings == nil {
 		return prior
@@ -162,7 +163,7 @@ func refreshExtraConfig(prior jsontypes.Normalized, response map[string]any) jso
 	if err != nil {
 		return prior
 	}
-	return jsontypes.NewNormalizedValue(string(encoded))
+	return types.StringValue(string(encoded))
 }
 
 // sameSetting reports whether the API's echo is the configured value in the
@@ -172,21 +173,36 @@ func sameSetting(configured, echoed any) bool {
 	if configured == "" || reflect.DeepEqual(configured, echoed) {
 		return true
 	}
-	switch configured.(type) {
-	case string, float64, bool, json.Number:
-		switch echoed.(type) {
-		case string, float64, bool, json.Number:
-			was, is := fmt.Sprint(configured), fmt.Sprint(echoed)
-			_, configuredBool := configured.(bool)
-			_, echoedBool := echoed.(bool)
-			return was == is || ((configuredBool || echoedBool) && strings.EqualFold(was, is))
+	_, configuredBool := configured.(bool)
+	_, echoedBool := echoed.(bool)
+	if configuredBool || echoedBool {
+		return strings.EqualFold(fmt.Sprint(configured), fmt.Sprint(echoed))
+	}
+	_, configuredString := configured.(string)
+	_, echoedString := echoed.(string)
+	if configuredString && echoedString {
+		return false
+	}
+	left, right := settingNumber(configured), settingNumber(echoed)
+	return left != nil && right != nil && left.Cmp(right) == 0
+}
+
+// An equivalent decimal spelling must not replace a source after import.
+// Comparing as float64 would also collapse distinct large integers.
+func settingNumber(value any) *big.Rat {
+	switch value.(type) {
+	case string, float64, json.Number:
+		s := fmt.Sprint(value)
+		if json.Valid([]byte(s)) {
+			n, _ := new(big.Rat).SetString(s)
+			return n
 		}
 	}
-	return false
+	return nil
 }
 
 // setExtraConfig writes value into the model's extra_config field, if it has one.
-func setExtraConfig(model any, value jsontypes.Normalized) {
+func setExtraConfig(model any, value types.String) {
 	v, fields := shared.BuildTfsdkFieldIndex(model)
 	if fieldPath, ok := fields[extraConfigAttr]; ok {
 		if field := v.FieldByIndex(fieldPath); field.CanSet() && field.Type() == reflect.TypeOf(value) {
@@ -271,7 +287,7 @@ func (r *BaseConnectorResource) setOnceChangeReplaces(ctx context.Context, diags
 			reason = liveErr.Error()
 		}
 		diags.AddAttributeWarning(attribute, "extra_config change not planned as a replacement",
-			fmt.Sprintf("%s can only be set when the connector is created, and the connector's current value could not be read (%s), so this plan updates the connector in place. If the value differs, the connector keeps the one it was created with; replace the resource to apply it.", strings.Join(unchecked, ", "), reason))
+			fmt.Sprintf("%s can only be set when the connector is created, and the connector's current value could not be read (%s), so this plan updates the connector in place. Check the current value before applying. If it differs, replace the resource.", strings.Join(unchecked, ", "), reason))
 	}
 	if len(changed) == 0 {
 		return false

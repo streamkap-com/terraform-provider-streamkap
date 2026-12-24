@@ -1437,7 +1437,7 @@ func withSentSecrets(ctx context.Context, secrets map[string]attr.Value) context
 			values = append(values, s.ValueString())
 		}
 	}
-	if extra, ok := secrets[extraConfigAttr].(jsontypes.Normalized); ok {
+	if extra, ok := secrets[extraConfigAttr].(types.String); ok {
 		values = append(values, extraConfigStrings(extra)...)
 	}
 	return api.WithSentSecrets(ctx, values...)

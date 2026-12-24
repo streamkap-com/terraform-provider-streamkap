@@ -111,7 +111,7 @@
       "optional": true,
       "computed": false,
       "sensitive": true,
-      "type": "jsontypes.NormalizedType"
+      "type": "basetypes.StringType"
     },
     "heartbeat_data_collection_schema_or_database": {
       "required": false,

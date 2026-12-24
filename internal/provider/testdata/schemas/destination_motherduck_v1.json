@@ -27,7 +27,7 @@
       "optional": true,
       "computed": false,
       "sensitive": true,
-      "type": "jsontypes.NormalizedType"
+      "type": "basetypes.StringType"
     },
     "hard_delete": {
       "required": false,

@@ -104,7 +104,7 @@
       "optional": true,
       "computed": false,
       "sensitive": true,
-      "type": "jsontypes.NormalizedType"
+      "type": "basetypes.StringType"
     },
     "id": {
       "required": false,

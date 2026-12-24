@@ -451,9 +451,6 @@ func (g *Generator) prepareTemplateData(config *ConnectorConfig, connectorCode s
 
 	// Track imports required by common fields (e.g., kc_cluster_id has a string default)
 	for _, cf := range commonFields {
-		if cf.IsJSONType {
-			imports["github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"] = true
-		}
 		if cf.HasDefault && cf.GoType == "types.String" {
 			imports["github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"] = true
 		}
@@ -1045,14 +1042,14 @@ func extraConfigCommonField(entityType string) FieldData {
 		"**Security:** This value is marked sensitive and will not appear in CLI output. " +
 		"Debug logs mask its string values; numbers and booleans are not masked there."
 	return FieldData{
-		GoFieldName:         "ExtraConfig",
-		GoType:              "jsontypes.Normalized",
+		GoFieldName: "ExtraConfig",
+		// jsontypes.Normalized includes the raw input in validation errors, even for sensitive fields.
+		GoType:              "types.String",
 		TfsdkTag:            "extra_config",
 		TfAttrName:          "extra_config",
 		SchemaAttrType:      "schema.StringAttribute",
 		Optional:            true,
 		Sensitive:           true,
-		IsJSONType:          true,
 		OwnBlock:            true,
 		Description:         desc,
 		MarkdownDescription: mdDesc,

@@ -40,8 +40,8 @@ func TestExtraConfigCommonField(t *testing.T) {
 		if !field.Optional || field.Computed || field.Required {
 			t.Errorf("%s extra_config must be Optional only, so an unset value plans null", entityType)
 		}
-		if !field.Sensitive || !field.IsJSONType || field.GoType != "jsontypes.Normalized" {
-			t.Errorf("%s extra_config must be a Sensitive JSON string, got %+v", entityType, field)
+		if !field.Sensitive || field.IsJSONType || field.GoType != "types.String" {
+			t.Errorf("%s extra_config needs a sensitive string with redacted JSON validation, got %+v", entityType, field)
 		}
 		if field.APIFieldName != "" {
 			t.Errorf("%s extra_config must have no API field of its own, got %q", entityType, field.APIFieldName)

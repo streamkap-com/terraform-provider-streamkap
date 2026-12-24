@@ -90,7 +90,7 @@
       "optional": true,
       "computed": false,
       "sensitive": true,
-      "type": "jsontypes.NormalizedType"
+      "type": "basetypes.StringType"
     },
     "http_authorization_type": {
       "required": false,

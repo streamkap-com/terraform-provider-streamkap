@@ -232,6 +232,7 @@ func TestPlanChecksExtraConfigKeys(t *testing.T) {
 		{name: "a key the service does not accept", extra: `{"preserve.debezium.envelop":true}`, wantError: "not a setting your Streamkap service accepts"},
 		{name: "a key Streamkap derives", extra: `{"connector.class":"x"}`, wantError: "cannot be set"},
 		{name: "not an object", extra: `["a"]`, wantError: "must be a JSON object"},
+		{name: "invalid sensitive JSON", extra: `{"note":"private-marker"}]`, wantError: "must be a JSON object"},
 		{
 			name: "settings unreadable leaves the check to the API", extra: `{"anything":1}`,
 			settingsErr: errors.New("503"), wantWarning: "were not checked",
@@ -263,6 +264,9 @@ func TestPlanChecksExtraConfigKeys(t *testing.T) {
 			if tc.wantError == "" && len(errs) > 0 {
 				t.Fatalf("unexpected errors: %v", errs)
 			}
+			if strings.Contains(strings.Join(errs, " "), "private-marker") {
+				t.Fatal("invalid extra_config leaked its contents in the diagnostic")
+			}
 			if tc.wantError != "" && !strings.Contains(strings.Join(errs, "\n"), tc.wantError) {
 				t.Errorf("errors %v do not mention %q", errs, tc.wantError)
 			}
@@ -283,6 +287,7 @@ func TestPlanChecksExtraConfigKeys(t *testing.T) {
 func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 	accepted := map[string]api.ConnectorSetting{
 		"preserve.debezium.envelope": {UserDefined: true, SetOnce: true},
+		"snapshot.size":              {UserDefined: true, SetOnce: true},
 		"poll.interval.ms":           {UserDefined: true},
 	}
 	cases := []struct {
@@ -294,6 +299,10 @@ func TestPlanReplacesTheSourceWhenASetOnceExtraConfigKeyChanges(t *testing.T) {
 		wantWarning          string
 	}{
 		{name: "changed", prior: `{"preserve.debezium.envelope":true}`, planned: `{"preserve.debezium.envelope":false}`, want: true, wantWarning: "replaces the connector"},
+		{name: "same number after import", imported: true, planned: `{"snapshot.size":5.0}`, live: map[string]any{"snapshot.size": float64(5)}},
+		{name: "same number in a string", prior: `{"snapshot.size":"5.0"}`, planned: `{"snapshot.size":5}`},
+		{name: "two distinct large integers", prior: `{"snapshot.size":9007199254740992}`, planned: `{"snapshot.size":9007199254740993}`, want: true},
+		{name: "different strings", prior: `{"snapshot.size":"007"}`, planned: `{"snapshot.size":"7"}`, want: true},
 		{
 			name: "added after create", prior: `{"poll.interval.ms":250}`, planned: `{"poll.interval.ms":250,"preserve.debezium.envelope":true}`,
 			live: map[string]any{"preserve.debezium.envelope": "false"}, want: true,

@@ -30,20 +30,10 @@ type Destination struct {
 }
 
 func (s *streamkapAPI) CreateDestination(ctx context.Context, reqPayload Destination) (*Destination, error) {
-	payload, err := json.Marshal(reqPayload)
-	if err != nil {
-		return nil, err
-	}
-
-	var payloadMap map[string]any
-	err = json.Unmarshal(payload, &payloadMap)
-	if err != nil {
-		return nil, err
-	}
-
-	payloadMap["created_from"] = constants.TERRAFORM
-
-	payload, err = json.Marshal(payloadMap)
+	payload, err := json.Marshal(struct {
+		Destination
+		CreatedFrom string `json:"created_from"`
+	}{reqPayload, constants.TERRAFORM})
 	if err != nil {
 		return nil, err
 	}

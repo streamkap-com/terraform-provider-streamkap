@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/streamkap-com/terraform-provider-streamkap/internal/api"
 )
@@ -15,7 +15,7 @@ import (
 // not look like a credential must still be masked where an API error or a
 // debug log repeats it.
 func TestExtraConfigValuesAreMaskedAsSentSecrets(t *testing.T) {
-	extra := jsontypes.NewNormalizedValue(`{"database.url":"jdbc:sqlserver://h;password=hunter2","nested":{"list":["s3cret-token"]},"poll.interval.ms":250}`)
+	extra := types.StringValue(`{"database.url":"jdbc:sqlserver://h;password=hunter2","nested":{"list":["s3cret-token"]},"poll.interval.ms":250}`)
 	ctx := withSentSecrets(context.Background(), map[string]attr.Value{extraConfigAttr: extra})
 
 	shown := api.MaskSentSecrets(ctx, `Invalid value jdbc:sqlserver://h;password=hunter2 for database.url; token s3cret-token rejected; interval 250`)

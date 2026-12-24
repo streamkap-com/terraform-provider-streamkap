@@ -147,6 +147,33 @@ func TestGetSource_APIError(t *testing.T) {
 	assert.Contains(t, err.Error(), "Internal server error")
 }
 
+func TestConnectorCreatePreservesLargeNumbers(t *testing.T) {
+	httpmock.Activate()
+	defer httpmock.DeactivateAndReset()
+
+	const baseURL = "https://api.test.streamkap.com"
+	client := newTestClient(baseURL)
+	config := map[string]any{"offset": json.Number("9007199254740993")}
+	for _, path := range []string{"/sources", "/destinations"} {
+		httpmock.RegisterResponder(http.MethodPost, baseURL+path+"?secret_returned=true&wait=false",
+			func(req *http.Request) (*http.Response, error) {
+				var body struct {
+					Config      map[string]json.RawMessage `json:"config"`
+					CreatedFrom string                     `json:"created_from"`
+				}
+				require.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+				assert.Equal(t, "terraform", body.CreatedFrom)
+				assert.Equal(t, "9007199254740993", string(body.Config["offset"]), req.URL.Path)
+				return httpmock.NewJsonResponse(http.StatusCreated, map[string]string{"id": "test"})
+			})
+	}
+	_, err := client.CreateSource(context.Background(), Source{Config: config})
+	require.NoError(t, err)
+	_, err = client.CreateDestination(context.Background(), Destination{Config: config})
+	require.NoError(t, err)
+	assert.Equal(t, 2, httpmock.GetTotalCallCount())
+}
+
 // TestCreateSource_Success tests successful creation of a source
 func TestCreateSource_Success(t *testing.T) {
 	httpmock.Activate()
