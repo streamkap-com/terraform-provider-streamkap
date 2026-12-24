@@ -132,6 +132,25 @@ resource "streamkap_source_postgresql" "orders" {
 
 Look up existing tag IDs with the `streamkap_tags` data source (`filter_name`, `filter_type` or `filter_ids`) instead of hardcoding them, and check the results match the intended tags before using their IDs.
 
+**Extra settings**: a source or destination (not an API source) takes `extra_config`, a JSON object keyed by API setting name, for a setting your Streamkap service accepts that has no attribute of its own. Use the typed attribute whenever one exists: the plan fails for a key an attribute already sets, and for a key your service does not accept. The value is sensitive as a whole: the plan diff shows that it changed, not which key, while state and `terraform show -json` hold it in the clear. Write it with `jsonencode`: Terraform compares the text, so reformatting a hand-written JSON string plans an update; an equivalent value from the API, such as a number returned as a string, does not. A null, like a removed key, returns the setting to its default.
+
+Changing, adding or removing an `extra_config` key the service marks `set_once` replaces the connector, as a typed `set_once` attribute does, and a plan warning names the key. These do not follow that rule:
+- Declaring a key with the value the connector already runs with, as on the first plan after an import, updates in place.
+- Adding a key as null updates in place, and warns when the connector has a value for it.
+- Moving a key to an attribute that now sets it leaves the decision to that attribute.
+- When the current value cannot be read, the plan updates in place and warns.
+- When the service's settings cannot be read, the plan skips the check and warns: plan again before applying.
+- When `extra_config` is unknown at plan time, the plan replaces the connector if it has a `set_once` setting without an attribute of its own.
+
+```hcl
+resource "streamkap_source_oracle" "orders" {
+  # ...
+  extra_config = jsonencode({
+    "archive.destination.name" = "LOG_ARCHIVE_DEST_2"
+  })
+}
+```
+
 **Sensitive values**: declare `variable { sensitive = true }`; never inline secrets.
 
 **Table selection**: most CDC sources take comma-separated patterns:
@@ -294,6 +313,7 @@ Layers and CRUD flow: `docs/ARCHITECTURE.md`. Points worth knowing up front:
 
 - Unknown `admin_tenant_id` or `admin_service_id` must produce diagnostics before authentication (in the Configure context); treating unknown as empty can target the default tenant.
 - Empty connector maps (`{}`) clear mappings; null leaves them unset. Keep nil and non-nil empty Go maps distinct when marshaling.
+- The API keeps a config key a request omits and clears one sent as null. `extra_config` therefore sends null for each key the plan dropped (`internal/resource/connector/extra_config.go`); the typed attributes already send null for everything unset. Settings differ per service: `GET /{sources,destinations}/connectors?connector_code=X` returns the caller's own, which is what the plan checks `extra_config` keys against.
 - Transform `deploy = true` reports a terminal deployment failure as an error, but keeps the saved transform ID in state so the deployment can be recovered.
 - Redact transform implementation bodies and validation-error input values before logging.
 - **Round-trip `periodic_audit` on every pipeline update.** A PUT that omits it deletes the audit: `UpdatePipelineReq.periodic_audit` defaults to `None` and the field is in `_CONDITIONAL_ENTITY_FIELDS`, so the backend `$unset`s it. Terraform does not manage the field, so Update reads the live pipeline and echoes the value back (`preservePeriodicAudit`). If that read fails, Update warns and sends the PUT without the field, so the audit can be removed. Echoing is safe because Update and Read convert topic names and IDs symmetrically (`app/utils/entity_searches.py`). The backend rejects audit topics that are not a subset of the pipeline's topics, so topics dropped from the pipeline are dropped from the audit with a warning instead of failing the apply.

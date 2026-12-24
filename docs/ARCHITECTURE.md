@@ -341,6 +341,11 @@ The configured name determines both planned values, including unknown values,
 so a canonical default cannot override an explicitly configured legacy alias.
 When neither name is configured, normal default and computed behavior applies.
 
+`extra_config` (`internal/resource/connector/extra_config.go`) has no field mapping, so the base connector handles it in each step:
+- `ModifyPlan` checks its keys against the typed attributes and the service's settings, and requires replacement when a `set_once` key changes.
+- `Read` refreshes only the configured keys, and keeps a value the API returns in an equivalent form as configured.
+- `Update` sends null for each key the plan dropped, because the API keeps a key a request omits.
+
 ## Authentication Flow
 
 ```
