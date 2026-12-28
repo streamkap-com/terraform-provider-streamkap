@@ -9,6 +9,8 @@ import (
 
 func TestAccSourceKafkaDirectResource(t *testing.T) {
 	name := acctestName(t, "main")
+	prefix := createTopicOwner(t) + "."
+	topics := prefix + "topic1, " + prefix + "topic2, " + prefix + "topic3"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -19,18 +21,18 @@ func TestAccSourceKafkaDirectResource(t *testing.T) {
 				Config: providerConfig + fmt.Sprintf(`
 resource "streamkap_source_kafkadirect" "test" {
 	name               = %q
-  	topic_prefix       = "sample-topic_"
+  	topic_prefix       = %q
   	format             = "json"
   	schemas_enable     = true
-  	topic_include_list = "sample-topic_topic1, sample-topic_topic2, sample-topic_topic3"
+  	topic_include_list = %q
 }
-`, name),
+`, name, prefix, topics),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "name", name),
-					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "topic_prefix", "sample-topic_"),
+					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "topic_prefix", prefix),
 					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "format", "json"),
 					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "schemas_enable", "true"),
-					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "topic_include_list", "sample-topic_topic1, sample-topic_topic2, sample-topic_topic3"),
+					resource.TestCheckResourceAttr("streamkap_source_kafkadirect.test", "topic_include_list", topics),
 				),
 			},
 			// Step 2: ImportState testing

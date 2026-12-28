@@ -79,7 +79,7 @@ func TestAccTransformMapFilterResource_deploy(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Step 1: Create with deploy = true
 			{
-				Config: testAccTransformMapFilterDeployConfig(name),
+				Config: testAccTransformMapFilterDeployConfig(name, createTopicOwner(t)+".input"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_transform_map_filter.test_deploy", "name", name),
 					resource.TestCheckResourceAttr("streamkap_transform_map_filter.test_deploy", "deploy", "true"),
@@ -105,7 +105,7 @@ func TestAccTransformMapFilterResource_deployWithReplayWindow(t *testing.T) {
 		CheckDestroy:             testAccCheckTransformDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccTransformMapFilterDeployWithReplayWindowConfig(name),
+				Config: testAccTransformMapFilterDeployWithReplayWindowConfig(name, createTopicOwner(t)+".input"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_transform_map_filter.test_deploy_replay", "name", name),
 					resource.TestCheckResourceAttr("streamkap_transform_map_filter.test_deploy_replay", "deploy", "true"),
@@ -172,11 +172,11 @@ resource "streamkap_transform_map_filter" "test_impl" {
 `, name)
 }
 
-func testAccTransformMapFilterDeployConfig(name string) string {
+func testAccTransformMapFilterDeployConfig(name, inputPattern string) string {
 	return fmt.Sprintf(`
 resource "streamkap_transform_map_filter" "test_deploy" {
   name                                   = %q
-  transforms_input_topic_pattern         = "test-input-topic"
+  transforms_input_topic_pattern         = %q
   transforms_output_topic_pattern        = "test-output-topic"
   transforms_input_serialization_format  = "Avro"
   transforms_output_serialization_format = "Avro"
@@ -189,14 +189,14 @@ resource "streamkap_transform_map_filter" "test_deploy" {
 
   deploy = true
 }
-`, name)
+`, name, inputPattern)
 }
 
-func testAccTransformMapFilterDeployWithReplayWindowConfig(name string) string {
+func testAccTransformMapFilterDeployWithReplayWindowConfig(name, inputPattern string) string {
 	return fmt.Sprintf(`
 resource "streamkap_transform_map_filter" "test_deploy_replay" {
   name                                   = %q
-  transforms_input_topic_pattern         = "test-input-topic"
+  transforms_input_topic_pattern         = %q
   transforms_output_topic_pattern        = "test-output-topic"
   transforms_input_serialization_format  = "Avro"
   transforms_output_serialization_format = "Avro"
@@ -210,5 +210,5 @@ resource "streamkap_transform_map_filter" "test_deploy_replay" {
   deploy        = true
   replay_window = "0"
 }
-`, name)
+`, name, inputPattern)
 }
