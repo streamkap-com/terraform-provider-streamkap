@@ -712,7 +712,7 @@ var DestinationS3FieldMappings = map[string]string{
 	"file_compression_type":                                   "file.compression.type",
 	"file_max_records":                                        "file.max.records",
 	"aws_s3_part_size_bytes":                                  "aws.s3.part.size.bytes",
-	"format_output_envelope":                                  "format.output.envelope",
+	"format_output_envelope":                                  "format.output.envelope.user.defined",
 	"format_output_fields":                                    "format.output.fields.user.defined",
 	"consumer_override_max_poll_records":                      "consumer.override.max.poll.records",
 	"preserve_null_values":                                    "preserve.null.values",

@@ -16,6 +16,18 @@ This resource creates and manages a SQL Server source for Streamkap data pipelin
 
 [Documentation](https://docs.streamkap.com/streamkap-provider-for-terraform)
 
+## Updating older SQL Server sources
+
+If an existing source uses SQL Server authentication and has TLS off, set
+`database_encrypt = false` to match the connection. Otherwise Terraform plans
+the default `true`, but the source keeps TLS off and Terraform can report an
+inconsistent result after apply.
+
+To enable TLS on this source, first apply `database_encrypt = false` with
+another planned change to the same source. A no-op plan won't save the setting.
+Then set `database_encrypt = true` and apply again. Microsoft Entra authentication
+always requires TLS.
+
 ## Example Usage
 
 These examples describe this documentation version. Select the matching provider
