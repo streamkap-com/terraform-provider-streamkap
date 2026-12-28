@@ -171,7 +171,7 @@ The plan diff does not show which key changed. An equivalent value from the API,
 - `poll_timeout_ms` (Number) Poll Timeout (ms). Defaults to `180000`.
 - `preserve_null_values` (Boolean) When enabled, preserves NULL values from the source database instead of replacing them with schema default values. Enable this if you need to distinguish between explicit NULLs and default values. Defaults to `false`.
 - `signal_kafka_poll_timeout_ms` (Number) Signal Kafka Poll Timeout (ms). Defaults to `1000`.
-- `smt_chain` (Attributes List) Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: `filter`. Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`. (see [below for nested schema](#nestedatt--smt_chain))
+- `smt_chain` (Attributes List) Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: `filter`. Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app; the plan warns first. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`. (see [below for nested schema](#nestedatt--smt_chain))
 - `snapshot_parallel_time_offset` (Number) If > 0, snapshot will run in parallel with streaming and snapshot records _streamkap_ts_ms will be set back in time by this amount to prioritize CDC events downstream. Defaults to `0`.
 - `struct_encoding_json` (Boolean) Force nested maps as JSON string. Defaults to `true`.
 - `tags` (Set of String) Optional set of tag IDs to apply to this source. Use `streamkap_tag` (resource or data source) to obtain IDs. Defaults to empty; the backend may attach tags out-of-band, in which case the unset value is preserved on subsequent reads.
@@ -205,7 +205,7 @@ The plan diff does not show which key changed. An equivalent value from the API,
 Required:
 
 - `name` (String) Display name: at most 200 characters, without `<`, `>` or `&`.
-- `type` (String) Transform type, e.g. `mask_field`.
+- `type` (String) Transform type, e.g. `filter`.
 
 Optional:
 

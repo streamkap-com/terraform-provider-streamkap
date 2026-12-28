@@ -160,7 +160,7 @@ The plan diff does not show which key changed. An equivalent value from the API,
 - `redis_stream_delivery` (String) Delivery guarantee mode. Defaults to `At Least Once`. Valid values: `At Least Once`, `At Most Once`.
 - `redis_stream_name` (String) Name of the Redis stream to read from
 - `redis_stream_offset` (String) Starting point for reading from the stream. Defaults to `Latest`. Valid values: `Latest`, `Earliest`.
-- `smt_chain` (Attributes List) Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: `filter`. Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`. (see [below for nested schema](#nestedatt--smt_chain))
+- `smt_chain` (Attributes List) Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: `filter`. Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app; the plan warns first. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`. (see [below for nested schema](#nestedatt--smt_chain))
 - `ssl_enabled` (Boolean) Enable TLS/SSL for secure connections. Defaults to `true`.
 - `tags` (Set of String) Optional set of tag IDs to apply to this source. Use `streamkap_tag` (resource or data source) to obtain IDs. Defaults to empty; the backend may attach tags out-of-band, in which case the unset value is preserved on subsequent reads.
 - `tasks_max` (Number) Number of parallel tasks (Stream: 1-10, Keys: always 1). Defaults to `1`.
@@ -195,7 +195,7 @@ The plan diff does not show which key changed. An equivalent value from the API,
 Required:
 
 - `name` (String) Display name: at most 200 characters, without `<`, `>` or `&`.
-- `type` (String) Transform type, e.g. `mask_field`.
+- `type` (String) Transform type, e.g. `filter`.
 
 Optional:
 

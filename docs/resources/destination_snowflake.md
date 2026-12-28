@@ -160,7 +160,7 @@ The plan diff does not show which key changed. An equivalent value from the API,
 - `quote_identifiers` (Boolean) Whether to quote identifiers in SQL statements. Defaults to `true`.
 - `schema_evolution` (String) Controls how schema evolution is handled by the sink connector. For pipelines with pre-created destination tables, set to `none`. Defaults to `basic`. Valid values: `basic`, `none`.
 - `sfwarehouse` (String) The name of the snowflake warehouse. Defaults to `STREAMKAP_WH`.
-- `smt_chain` (Attributes List) Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: `regex_router`, `mask_field`, `drop_fields`. Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`. (see [below for nested schema](#nestedatt--smt_chain))
+- `smt_chain` (Attributes List) Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: `regex_router`, `mask_field`, `drop_fields`. Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app; the plan warns first. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`. (see [below for nested schema](#nestedatt--smt_chain))
 - `snowflake_private_key_passphrase` (String, Sensitive) The passphrase is used to decrypt the private key.
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.

@@ -248,7 +248,7 @@ func (r *BaseConnectorResource) ModifyPlan(ctx context.Context, req resource.Mod
 		return
 	}
 	if r.hasSmtChain() {
-		planSmtChainIDs(ctx, req, resp)
+		planSmtChain(ctx, req, resp)
 	}
 	model := r.config.NewModelInstance()
 	resp.Diagnostics.Append(req.Config.Get(ctx, model)...)

@@ -9,7 +9,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/require"
 
 	"github.com/streamkap-com/terraform-provider-streamkap/internal/api"
@@ -157,4 +161,70 @@ func TestSmtChainUnknownPredicateIsCarriedThrough(t *testing.T) {
 	chain, diags := getSmtChain(context.Background(), get)
 	require.False(t, diags.HasError(), "%v", diags)
 	require.True(t, (*chain)[0].Predicate.IsUnknown())
+}
+
+// The API drops an empty secret, so it comes back as no key at all.
+func TestSmtChainFromAPIKeepsAnEmptySecret(t *testing.T) {
+	isSecret := func(_, key string) bool { return key == "mask.salt" }
+	got := []api.SmtChainItem{{ID: "MaskField1", Type: "mask_field", Name: "stars", Enabled: true, Config: map[string]any{"mask.char": "#"}}}
+
+	prior := []smtItemModel{smtItem("MaskField1", "mask_field", "stars", `{"mask.char":"#"}`, map[string]string{"mask.salt": ""})}
+	chain, err := smtChainFromAPI(&got, &prior, isSecret)
+	require.NoError(t, err)
+	require.Equal(t, prior, *chain, "a refresh must not change the item")
+
+	prior = []smtItemModel{smtItem("MaskField1", "mask_field", "stars", `{"mask.char":"#","mask.salt":""}`, nil)}
+	chain, err = smtChainFromAPI(&got, &prior, isSecret)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"mask.char":"#","mask.salt":""}`, (*chain)[0].Config.ValueString(), "the same holds for one set in config")
+
+	prior = []smtItemModel{smtItem("MaskField1", "mask_field", "stars", `{"mask.char":"#"}`, map[string]string{"mask.salt": "pepper"})}
+	chain, err = smtChainFromAPI(&got, &prior, isSecret)
+	require.NoError(t, err)
+	require.Empty(t, (*chain)[0].SecretConfig.Elements(), "a secret cleared outside Terraform still shows as drift")
+}
+
+func TestSmtChainIDsKeepWhenOnlyThePredicateDiffers(t *testing.T) {
+	on := func(item smtItemModel, pattern string) smtItemModel {
+		item.Predicate = smtPredicateModel{Type: types.StringValue("topic_name_matches"), Config: jsontypes.NewNormalizedValue(pattern), Negate: types.BoolValue(false)}.object()
+		return item
+	}
+	prior := []smtItemModel{
+		on(smtItem("MaskField1", "mask_field", "mask", `{}`, nil), `{"pattern":"orders"}`),
+		on(smtItem("MaskField2", "mask_field", "mask", `{}`, nil), `{"pattern":"returns"}`),
+	}
+	planned := []smtItemModel{
+		on(smtItem("", "mask_field", "mask", `{}`, nil), `{"pattern": "returns"}`),
+		on(smtItem("", "mask_field", "mask", `{}`, nil), `{"pattern": "orders"}`),
+	}
+	keepSmtChainIDs(planned, prior)
+	require.Equal(t, "MaskField2", planned[0].ID.ValueString())
+	require.Equal(t, "MaskField1", planned[1].ID.ValueString())
+}
+
+func TestSmtChainPlanWarnsWhenAnUndeclaredChainIsRemoved(t *testing.T) {
+	ctx := context.Background()
+	s := schema.Schema{Attributes: map[string]schema.Attribute{smtChainAttr: smtChainAttribute(ConnectorTypeDestination)}}
+	raw := func(items *[]smtItemModel) tftypes.Value {
+		state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}
+		require.False(t, state.SetAttribute(ctx, path.Root(smtChainAttr), items).HasError())
+		return state.Raw
+	}
+	stored := []smtItemModel{smtItem("MaskField1", "mask_field", "Hash emails", `{}`, map[string]string{"mask.salt": "pepper"})}
+	plan := func(prior, planned *[]smtItemModel) diag.Diagnostics {
+		resp := resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: s, Raw: raw(planned)}}
+		planSmtChain(ctx, resource.ModifyPlanRequest{Plan: resp.Plan, State: tfsdk.State{Schema: s, Raw: raw(prior)}}, &resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		return resp.Diagnostics
+	}
+
+	warnings := plan(&stored, nil).Warnings()
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0].Detail(), `"Hash emails" (mask_field)`)
+	require.Contains(t, warnings[0].Detail(), "ignore_changes = [smt_chain]")
+	require.NotContains(t, warnings[0].Detail(), "pepper")
+
+	require.Empty(t, plan(nil, nil), "no chain, nothing to remove")
+	require.Empty(t, plan(&[]smtItemModel{}, nil), "an emptied chain has nothing to remove")
+	require.Empty(t, plan(&stored, &stored), "a declared or ignored chain is kept")
 }

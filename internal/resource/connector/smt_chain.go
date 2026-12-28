@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
@@ -70,10 +71,10 @@ func smtPredicateOf(o types.Object) *smtPredicateModel {
 // source and destination.
 func smtChainAttribute(host ConnectorType) schema.ListNestedAttribute {
 	supported := "`filter`"
-	configExample := ""
+	typeExample, configExample := "filter", ""
 	if host == ConnectorTypeDestination {
 		supported = "`regex_router`, `mask_field`, `drop_fields`"
-		configExample = ", e.g. `jsonencode({ \"fields.include.list\" = [\"users.email\"] })`"
+		typeExample, configExample = "mask_field", ", e.g. `jsonencode({ \"fields.include.list\" = [\"users.email\"] })`"
 	}
 	configAttr := func(example string, secrets bool) schema.StringAttribute {
 		d := "JSON object of properties" + example + ". Values are strings, booleans or lists of strings."
@@ -82,7 +83,7 @@ func smtChainAttribute(host ConnectorType) schema.ListNestedAttribute {
 		}
 		return schema.StringAttribute{Optional: true, CustomType: jsontypes.NormalizedType{}, Description: d, MarkdownDescription: d}
 	}
-	d := "Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: " + supported + ". Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`."
+	d := "Single Message Transforms applied by this connector, in the order they run (at most 20). Supported types: " + supported + ". Removing the attribute removes the chain, and so does an apply on a resource that never declared it after a chain was added in the Streamkap app; the plan warns first. To manage the chain in the app instead, add `lifecycle { ignore_changes = [smt_chain] }`."
 	return schema.ListNestedAttribute{
 		Optional:            true,
 		Description:         d,
@@ -93,7 +94,7 @@ func smtChainAttribute(host ConnectorType) schema.ListNestedAttribute {
 				Computed:    true,
 				Description: "Kafka Connect alias the server assigns, e.g. `MaskField1`. Kept across plans while the item's type and name stay the same.",
 			},
-			"type": schema.StringAttribute{Required: true, Description: "Transform type, e.g. `mask_field`."},
+			"type": schema.StringAttribute{Required: true, Description: "Transform type, e.g. `" + typeExample + "`."},
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "Display name: at most 200 characters, without `<`, `>` or `&`.",
@@ -141,9 +142,10 @@ func getSmtChain(ctx context.Context, get attrGetter) (*[]smtItemModel, diag.Dia
 	return &items, diags
 }
 
-// planSmtChainIDs keeps each item's id from prior state, matched by type and
-// name, so reordering or editing other items does not change it.
-func planSmtChainIDs(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+// planSmtChain keeps each item's id from prior state, matched by type and
+// name, so reordering or editing other items does not change it. It warns when
+// the plan removes a chain the configuration does not declare.
+func planSmtChain(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() {
 		return
 	}
@@ -151,7 +153,20 @@ func planSmtChainIDs(ctx context.Context, req resource.ModifyPlanRequest, resp *
 	resp.Diagnostics.Append(diags...)
 	prior, diags := getSmtChain(ctx, req.State.GetAttribute)
 	resp.Diagnostics.Append(diags...)
-	if planned == nil || prior == nil || resp.Diagnostics.HasError() {
+	var plannedList types.List
+	resp.Diagnostics.Append(resp.Plan.GetAttribute(ctx, path.Root(smtChainAttr), &plannedList)...)
+	if prior == nil || resp.Diagnostics.HasError() {
+		return
+	}
+	if plannedList.IsNull() && len(*prior) > 0 {
+		names := make([]string, 0, len(*prior))
+		for _, item := range *prior {
+			names = append(names, fmt.Sprintf("%q (%s)", item.Name.ValueString(), item.Type.ValueString()))
+		}
+		resp.Diagnostics.AddAttributeWarning(path.Root(smtChainAttr), "smt_chain will be removed",
+			fmt.Sprintf("The connector has transforms that this configuration does not declare, so the apply removes them: %s. Fields they mask or drop, and records they filter out, then reach the destination. To keep them, declare them in smt_chain, or add lifecycle { ignore_changes = [smt_chain] } to manage the chain in the Streamkap app.", strings.Join(names, ", ")))
+	}
+	if planned == nil {
 		return
 	}
 	keepSmtChainIDs(*planned, *prior)
@@ -160,7 +175,7 @@ func planSmtChainIDs(ctx context.Context, req resource.ModifyPlanRequest, resp *
 
 // keepSmtChainIDs fills each planned item's unknown id with the id of an
 // unclaimed prior item of the same type and name. Items that also share their
-// config are matched first, so two items with the same type and name keep their
+// config and predicate are matched first, so two items with the same type and name keep their
 // own ids when reordered.
 func keepSmtChainIDs(planned, prior []smtItemModel) {
 	used := map[string]bool{}
@@ -178,7 +193,7 @@ func keepSmtChainIDs(planned, prior []smtItemModel) {
 				if used[before.ID.ValueString()] || !before.Type.Equal(item.Type) || !before.Name.Equal(item.Name) {
 					continue
 				}
-				if sameConfig && !smtConfigEqual(before.Config, item.Config) {
+				if sameConfig && !(smtConfigEqual(before.Config, item.Config) && smtPredicateEqual(before.Predicate, item.Predicate)) {
 					continue
 				}
 				planned[i].ID = before.ID
@@ -197,6 +212,14 @@ func smtConfigEqual(a, b jsontypes.Normalized) bool {
 	x, errA := decodeJSONObject(a)
 	y, errB := decodeJSONObject(b)
 	return errA == nil && errB == nil && reflect.DeepEqual(x, y)
+}
+
+func smtPredicateEqual(a, b types.Object) bool {
+	x, y := smtPredicateOf(a), smtPredicateOf(b)
+	if x == nil || y == nil {
+		return a.Equal(b)
+	}
+	return x.Type.Equal(y.Type) && x.Negate.Equal(y.Negate) && smtConfigEqual(x.Config, y.Config)
 }
 
 func decodeJSONObject(value jsontypes.Normalized) (map[string]any, error) {
@@ -342,6 +365,17 @@ func smtChainFromAPI(got *[]api.SmtChainItem, prior *[]smtItemModel, isSecret fu
 				secrets[key] = types.StringValue(secret)
 			default:
 				config[key] = value
+			}
+		}
+		// The API drops an empty secret, so one it omits is unchanged.
+		for key, value := range priorSecrets {
+			if _, returned := item.Config[key]; !returned && value == "" {
+				secrets[key] = types.StringValue("")
+			}
+		}
+		for key, value := range priorConfig {
+			if _, returned := item.Config[key]; !returned && value == "" {
+				config[key] = ""
 			}
 		}
 		model := smtItemModel{Predicate: types.ObjectNull(smtPredicateAttrTypes), ID: types.StringValue(item.ID), Type: types.StringValue(item.Type), Name: types.StringValue(item.Name), Enabled: types.BoolValue(item.Enabled)}
