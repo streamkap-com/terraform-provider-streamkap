@@ -10,6 +10,7 @@ import (
 func TestAccTransformFanOutResource_basic(t *testing.T) {
 	name := acctestName(t, "main")
 	nameUpdated := acctestName(t, "updated")
+	inputPattern := createTopicOwner(t) + ".input"
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -38,7 +39,7 @@ func TestAccTransformFanOutResource_basic(t *testing.T) {
 			},
 			// Update
 			{
-				Config: testAccTransformFanOutResourceConfigUpdated(nameUpdated),
+				Config: testAccTransformFanOutResourceConfigUpdated(nameUpdated, inputPattern),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_transform_fan_out.test", "name", nameUpdated),
 					resource.TestCheckResourceAttr("streamkap_transform_fan_out.test", "transforms_input_serialization_format", "Json"),
@@ -90,17 +91,17 @@ resource "streamkap_transform_fan_out" "test" {
 `, name)
 }
 
-func testAccTransformFanOutResourceConfigUpdated(name string) string {
+func testAccTransformFanOutResourceConfigUpdated(name, inputPattern string) string {
 	return fmt.Sprintf(`
 resource "streamkap_transform_fan_out" "test" {
   name                                   = %q
   transforms_language                    = "JavaScript"
-  transforms_input_topic_pattern         = "test-input-topic-updated"
+  transforms_input_topic_pattern         = %q
   transforms_output_topic_pattern        = "test-output-topic-updated"
   transforms_input_serialization_format  = "Json"
   transforms_output_serialization_format = "Json"
 }
-`, name)
+`, name, inputPattern)
 }
 
 func testAccTransformFanOutWithImplementationConfig(name string) string {

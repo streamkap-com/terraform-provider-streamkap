@@ -559,15 +559,16 @@ func TestAccSourceKafkaDirect_MigrationFromLegacy(t *testing.T) {
 	// provider has no `format` attribute at all, so the alias is the only
 	// spelling a shared config can use.
 	name := acctestName(t, "migration")
+	prefix := createTopicOwner(t) + "."
 	config := providerConfig + fmt.Sprintf(`
 resource "streamkap_source_kafkadirect" "migration_test" {
 	name               = %q
-	topic_prefix       = "migration-test_"
+	topic_prefix       = %q
 	kafka_format       = "json"
 	schemas_enable     = true
-	topic_include_list = "migration-test_topic1, migration-test_topic2"
+	topic_include_list = %q
 }
-`, name)
+`, name, prefix, prefix+"topic1, "+prefix+"topic2")
 
 	idCheck := migrationResourceIDCheck("streamkap_source_kafkadirect.migration_test")
 	resource.Test(t, resource.TestCase{

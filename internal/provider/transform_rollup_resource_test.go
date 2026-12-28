@@ -117,7 +117,7 @@ resource "streamkap_transform_rollup" "test_impl" {
     inputTables = [
       {
         name              = "orders"
-        topicMatcherRegex = ".*orders$$"
+        topicMatcherRegex = ".*orders$"
         createTableSQL    = "CREATE TABLE orders (product_id STRING, quantity INT, amount DECIMAL(10,2))"
       }
     ]

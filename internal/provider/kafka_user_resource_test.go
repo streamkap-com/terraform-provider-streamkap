@@ -32,6 +32,8 @@ func kafkaUsername(t *testing.T) string {
 // provider bug — the failure message names the reason.
 func TestAccKafkaUserResource(t *testing.T) {
 	username := kafkaUsername(t)
+	topic := createTopicOwner(t) + ".topic"
+	group := username + ".group"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -45,13 +47,13 @@ resource "streamkap_kafka_user" "test" {
 	password = "TestPassword123!"
 
 	kafka_acls {
-		topic_name            = "test-topic"
+		topic_name            = %[2]q
 		operation             = "READ"
 		resource_pattern_type = "LITERAL"
 		resource              = "TOPIC"
 	}
 }
-`, username),
+`, username, topic),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "username", username),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "id", username),
@@ -61,7 +63,7 @@ resource "streamkap_kafka_user" "test" {
 					// topic_name is the field the backend echoes under a different
 					// key than it accepts; asserting it after apply is what catches
 					// a regression in KafkaACL's JSON handling.
-					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.topic_name", "test-topic"),
+					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.topic_name", topic),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.operation", "READ"),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.resource_pattern_type", "LITERAL"),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.resource", "TOPIC"),
@@ -85,20 +87,20 @@ resource "streamkap_kafka_user" "test" {
 	whitelist_ips = "192.168.1.0/24"
 
 	kafka_acls {
-		topic_name            = "test-topic"
+		topic_name            = %[2]q
 		operation             = "ALL"
 		resource_pattern_type = "LITERAL"
 		resource              = "TOPIC"
 	}
 
 	kafka_acls {
-		topic_name            = "test-group"
+		topic_name            = %[3]q
 		operation             = "READ"
 		resource_pattern_type = "PREFIXED"
 		resource              = "GROUP"
 	}
 }
-`, username),
+`, username, topic, group),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("streamkap_kafka_user.test", plancheck.ResourceActionUpdate),
@@ -108,9 +110,9 @@ resource "streamkap_kafka_user" "test" {
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "username", username),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "whitelist_ips", "192.168.1.0/24"),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.#", "2"),
-					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.topic_name", "test-topic"),
+					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.topic_name", topic),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.0.operation", "ALL"),
-					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.1.topic_name", "test-group"),
+					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.1.topic_name", group),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.1.resource", "GROUP"),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.1.resource_pattern_type", "PREFIXED"),
 				),
@@ -125,13 +127,13 @@ resource "streamkap_kafka_user" "test" {
 	password = "RotatedPassword456!"
 
 	kafka_acls {
-		topic_name            = "test-topic"
+		topic_name            = %[2]q
 		operation             = "ALL"
 		resource_pattern_type = "LITERAL"
 		resource              = "TOPIC"
 	}
 }
-`, username),
+`, username, topic),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "whitelist_ips", ""),
 					resource.TestCheckResourceAttr("streamkap_kafka_user.test", "kafka_acls.#", "1"),
@@ -147,6 +149,7 @@ resource "streamkap_kafka_user" "test" {
 // only way schema_proxy_endpoint gets populated.
 func TestAccKafkaUserResource_schemaRegistry(t *testing.T) {
 	username := kafkaUsername(t)
+	topicPrefix := createTopicOwner(t)
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -160,13 +163,13 @@ resource "streamkap_kafka_user" "registry" {
 	is_create_schema_registry = true
 
 	kafka_acls {
-		topic_name            = "tf-acc-"
+		topic_name            = %[2]q
 		operation             = "READ"
 		resource_pattern_type = "PREFIXED"
 		resource              = "TOPIC"
 	}
 }
-`, username),
+`, username, topicPrefix),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_kafka_user.registry", "is_create_schema_registry", "true"),
 					resource.TestCheckResourceAttrSet("streamkap_kafka_user.registry", "schema_proxy_endpoint"),
