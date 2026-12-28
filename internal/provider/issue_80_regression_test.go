@@ -127,6 +127,11 @@ func TestIssue80_OptionalFieldsArePlanStable(t *testing.T) {
 				if issue82MapOverrideFields[f.name+"."+name] {
 					continue
 				}
+				// smt_chain is not backend config: the API never backfills it, and it
+				// must stay non-Computed so removing it from the config can be seen.
+				if name == "smt_chain" {
+					continue
+				}
 				// The backend never backfills extra_config: Create and Update
 				// store it as planned and Read refreshes only the keys it holds
 				// (connector/extra_config.go). Computed would also keep a
