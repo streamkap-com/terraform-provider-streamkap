@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-28
+
 ### Added
 - `extra_config` on every source and destination except the API sources: a
   sensitive JSON object of connector settings, keyed by API setting name, for
