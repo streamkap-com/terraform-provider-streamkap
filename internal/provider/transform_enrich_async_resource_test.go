@@ -10,6 +10,7 @@ import (
 func TestAccTransformEnrichAsyncResource_basic(t *testing.T) {
 	name := acctestName(t, "main")
 	nameUpdated := acctestName(t, "updated")
+	inputPattern := createTopicOwner(t) + ".input"
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -40,7 +41,7 @@ func TestAccTransformEnrichAsyncResource_basic(t *testing.T) {
 			},
 			// Update
 			{
-				Config: testAccTransformEnrichAsyncResourceConfigUpdated(nameUpdated),
+				Config: testAccTransformEnrichAsyncResourceConfigUpdated(nameUpdated, inputPattern),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("streamkap_transform_enrich_async.test", "name", nameUpdated),
 					resource.TestCheckResourceAttr("streamkap_transform_enrich_async.test", "transforms_language", "Python"),
@@ -97,19 +98,19 @@ resource "streamkap_transform_enrich_async" "test" {
 `, name)
 }
 
-func testAccTransformEnrichAsyncResourceConfigUpdated(name string) string {
+func testAccTransformEnrichAsyncResourceConfigUpdated(name, inputPattern string) string {
 	return fmt.Sprintf(`
 resource "streamkap_transform_enrich_async" "test" {
   name                                   = %q
   transforms_language                    = "Python"
   transforms_async_timeout_ms            = 2000
   transforms_async_capacity              = 20
-  transforms_input_topic_pattern         = "test-input-topic-updated"
+  transforms_input_topic_pattern         = %q
   transforms_output_topic_pattern        = "test-output-topic-updated"
   transforms_input_serialization_format  = "Json"
   transforms_output_serialization_format = "Json"
 }
-`, name)
+`, name, inputPattern)
 }
 
 func testAccTransformEnrichAsyncWithImplementationConfig(name string) string {

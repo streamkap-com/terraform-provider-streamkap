@@ -85,8 +85,9 @@ resource "streamkap_destination_iceberg" "test" {
 				// iceberg_catalog_scope only applies when iceberg_catalog_auth_mode is
 				// oauth2; the backend drops it otherwise, so an import has nothing to
 				// read back and the client-side default is not in state until the
-				// first apply.
-				ImportStateVerifyIgnore: []string{"connector_status", "iceberg_catalog_scope"},
+				// first apply. iceberg_tables_hard_delete_enabled is the same: it
+				// only applies when insert_mode is upsert.
+				ImportStateVerifyIgnore: []string{"connector_status", "iceberg_catalog_scope", "iceberg_tables_hard_delete_enabled"},
 			},
 			// Step 3: Update and Read Testing
 			{
