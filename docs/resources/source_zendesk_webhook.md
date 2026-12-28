@@ -130,6 +130,13 @@ output "example-source-zendesk-webhook-api-key" {
 - `camel_source_payload_router_include_event` (Boolean) Include the event field in output records. Enable for audit-log use cases (append mode). Disable for state-table use cases (upsert mode) where only the entity state matters. Defaults to `true`.
 - `camel_source_payload_router_unknown_type_behavior` (String) Behavior when an unknown Zendesk event type is encountered. Defaults to `DEFAULT_TOPIC`. Valid values: `DEFAULT_TOPIC`, `SKIP`, `FAIL`.
 - `camel_source_payload_router_unknown_type_default_topic` (String) Topic name for unknown event types (used when Unknown Event Behavior is DEFAULT_TOPIC). Defaults to `unknown`.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.
+
+Changing, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own.
+
+The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With `extra_config` set, the first plan after an import shows an update.
+
+**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.
 - `insert_topic_name_enabled` (Boolean) Add _streamkap_topic field containing the Kafka topic name. Required for topic_router transforms to preserve end-to-end data lineage. Defaults to `false`.
 - `kc_cluster_id` (String) Kafka Connect cluster ID to deploy the connector to. Empty for default cluster.
 - `preserve_null_values` (Boolean) When enabled, preserves NULL values from the source database instead of replacing them with schema default values. Enable this if you need to distinguish between explicit NULLs and default values. Defaults to `false`.

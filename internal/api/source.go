@@ -39,20 +39,10 @@ type Source struct {
 }
 
 func (s *streamkapAPI) CreateSource(ctx context.Context, reqPayload Source) (*Source, error) {
-	payload, err := json.Marshal(reqPayload)
-	if err != nil {
-		return nil, err
-	}
-
-	var payloadMap map[string]any
-	err = json.Unmarshal(payload, &payloadMap)
-	if err != nil {
-		return nil, err
-	}
-
-	payloadMap["created_from"] = constants.TERRAFORM
-
-	payload, err = json.Marshal(payloadMap)
+	payload, err := json.Marshal(struct {
+		Source
+		CreatedFrom string `json:"created_from"`
+	}{reqPayload, constants.TERRAFORM})
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +58,7 @@ func (s *streamkapAPI) CreateSource(ctx context.Context, reqPayload Source) (*So
 			"\tBody: %s",
 		req.Method,
 		req.URL.String(),
-		redactSensitiveJSON(payload),
+		MaskSentSecrets(ctx, redactSensitiveJSON(payload)),
 	))
 	var resp Source
 	err = s.doRequestWithRetry(ctx, req, &resp)
@@ -166,7 +156,7 @@ func (s *streamkapAPI) UpdateSource(ctx context.Context, sourceID string, reqPay
 			"\tBody: %s",
 		req.Method,
 		req.URL.String(),
-		redactSensitiveJSON(payload),
+		MaskSentSecrets(ctx, redactSensitiveJSON(payload)),
 	))
 	var resp Source
 	err = s.doRequestWithRetry(ctx, req, &resp)

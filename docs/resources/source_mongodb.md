@@ -126,6 +126,13 @@ output "example-source-mongodb" {
 - `cursor_oversize_handling_mode` (String) The strategy used to handle change events for documents exceeding specified BSON size. 'Skip' ignores oversized documents, 'Split' breaks them into smaller chunks. Defaults to `skip`. Valid values: `skip`, `split`.
 - `cursor_oversize_skip_threshold` (Number) The maximum allowed size in bytes of the stored document for which change events are processed. This includes both the size before and after the database operation, specifically this limits the size of fullDocument and fullDocumentBeforeChange fields of MongoDB change events. Defaults to `16000000`.
 - `cursor_pipeline` (String) A JSON array of additional pipeline stages to apply when reading change events from MongoDB. This can be used to filter or transform change stream events before they are processed by the connector
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.
+
+Changing, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own.
+
+The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With `extra_config` set, the first plan after an import shows an update.
+
+**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.
 - `insert_static_key_field_1` (String, Deprecated) DEPRECATED: Use 'transforms_insert_static_key1_static_field' instead.
 - `insert_static_key_field_2` (String, Deprecated) DEPRECATED: Use 'transforms_insert_static_key2_static_field' instead.
 - `insert_static_key_value_1` (String, Deprecated) DEPRECATED: Use 'transforms_insert_static_key1_static_value' instead.
