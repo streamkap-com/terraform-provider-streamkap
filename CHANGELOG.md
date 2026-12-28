@@ -10,6 +10,105 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `smt_chain` on Kafka Connect sources and destinations: an ordered list of Single Message Transforms (`mask_field`, `drop_fields`, `regex_router` on destinations; `filter` on sources), each with an optional `topic_name_matches` predicate. Secrets such as `mask.salt` go in the sensitive `secret_config`. Removing `smt_chain` removes the chain; a connector that never had one is unchanged. A chain added in the app on a resource that does not declare `smt_chain` is removed on the next apply unless the resource sets `lifecycle { ignore_changes = [smt_chain] }`.
 
+## [3.6.0] - 2026-12-28
+
+### Added
+- `extra_config` on every source and destination except the API sources: a
+  sensitive JSON object of connector settings, keyed by API setting name, for
+  settings your Streamkap service accepts but that have no attribute of their
+  own. Numbers and booleans keep their JSON types. The plan fails for a key an
+  attribute already sets and for a key your service does not accept. Removing a
+  key from `extra_config` clears that setting; a refresh reads back only the
+  keys you configured. Changing, adding or removing a key that can only be set
+  when the connector is created replaces the connector, and the plan warns
+  which key; declaring one the connector already runs with, as after an
+  import, does not.
+
+### Fixed
+- S3 destinations now send and read back the configured `format_output_envelope`
+  setting even when the CDC formatter disables wrapping. This prevents an
+  inconsistent result after apply. Requires a backend that supports
+  `format.output.envelope.user.defined`.
+
+## [3.5.0] - 2026-12-22
+
+### Added
+- `table_name_suffix` on `streamkap_destination_clickhouse`: an optional
+  suffix appended to every destination table name (for example `__nullable`).
+  Requires a Streamkap backend that supports `table.name.suffix`; on an older
+  backend the value is dropped and apply fails with an inconsistent-result error.
+
+## [3.4.0] - 2026-12-22
+
+### Added
+- API sources: `streamkap_source_ada`, `streamkap_source_cj_affiliate`,
+  `streamkap_source_freshdesk`, `streamkap_source_google_search_console`,
+  `streamkap_source_google_sheets`, `streamkap_source_insiderone`,
+  `streamkap_source_pendo`, `streamkap_source_pipedrive`,
+  `streamkap_source_salesforce_commerce`, `streamkap_source_sharepoint`,
+  `streamkap_source_shopify` and `streamkap_source_tiktok_ads`.
+- Connect (OAuth) sign-in for modes other than `auth_mode = "oauth"`: Google
+  Sheets and TikTok Ads `streamkap_app`, SharePoint `delegated`. Google Sheets
+  has two Connect flows; switching between them, or changing the SharePoint
+  `cloud` or `tenant_id` while signed in through Connect, needs a new
+  `oauth_grant_id`.
+- API sources check at plan time the fields a sign-in mode or a selection
+  requires (for example Shopify's app credentials, or Insider One's
+  `segment_id` for profiles), instead of failing at apply.
+- `streamkap_source_facebook_ads`: `auth_mode` (`token`, the default, or
+  `oauth`) and `oauth_grant_id`. `access_token` is now required only in
+  `token` mode; existing configurations keep working unchanged.
+- New optional attributes from the current backend:
+  - CDC sources: record filtering (`transforms_records_filter_*`) and
+    oversized-record truncation (`transforms_oversized_records_truncate_to_bytes`).
+  - PostgreSQL, MySQL and SQL Server sources: `stream_empty_tables`.
+  - SQL Server source: `database_sqlserver_agent_status_query`.
+  - MySQL and MariaDB sources: `enable_time_adjuster`.
+  - PostgreSQL source: `streamkap_bulk_reselector_enabled` and
+    `streamkap_snapshot_statement_timeout_ms`.
+  - PlanetScale source: `streamkap_snapshot_chunk_size_records`.
+  - Elasticsearch source: paging, query filter and HTTP timeout settings.
+  - Destinations: `preserve_decimal_precision_scale`, oversized-record
+    truncation and field sanitizing (`transforms_sanitize_fields_*`).
+  - S3 destination: `file_name_timestamp_source` and `file_name_timestamp_timezone`.
+  - Iceberg destination: default and per-table partitioning.
+  - Databricks destination: `databricks_stage_path`.
+  - Azure Blob destination: `azblob_blob_overwrite`.
+
+### Security
+- Built with Go 1.27.5, which includes upstream standard-library security fixes.
+- Request debug logs mask certificate and integration-key fields.
+
+### Changed
+- The provider now identifies itself to the Streamkap API, so changes made
+  through Terraform are attributed to Terraform in the Activity log.
+- Updated indirect dependencies (`golang.org/x/crypto`, `golang.org/x/net`,
+  `google.golang.org/grpc`, `google.golang.org/protobuf` and others) to their
+  latest releases.
+- `connector_status` documents every value the API reports: `Throttled` on
+  API sources (the vendor's rate limit or quota is used up, or the source
+  reached its quota threshold; it clears by itself), and the `Pending*` states
+  a refresh can show while a change is still being applied.
+
+## [3.3.0] - 2026-12-03
+
+### Added
+- `streamkap_source_postgresql`: `streamkap_extra_dbnames` streams more databases
+  with the same schema on the same server through one source, and
+  `streamkap_extra_dbnames_key_field` names the record key field carrying each
+  row's database (default `_streamkap_source_db`). Requires a backend that
+  declares both fields; changing either changes every record's key, so
+  destination tables keyed on the old key need a new snapshot.
+  Set `streamkap_extra_dbnames = ""` to turn multi-database streaming off;
+  removing the attribute keeps the last value.
+
+### Changed
+- `streamkap_destination_postgresql`: `tasks_max` upper bound raised from `10`
+  to `200` to support high-parallelism sinks. Default remains `5`. `tasks.max`
+  stays a ceiling — Kafka Connect still clamps to the number of task configs
+  the sink generates — so existing pipelines are unaffected until a user
+  raises the value.
+
 ## [3.2.0] - 2026-11-17
 
 ### Added

@@ -49,10 +49,17 @@ type SourceShopifyWebhookModel struct {
 	TransformsOversizedRecordsTruncationSuffix       types.String   `tfsdk:"transforms_oversized_records_truncation_suffix"`
 	TransformsOversizedRecordsMaxRecordSizeBytes     types.Int64    `tfsdk:"transforms_oversized_records_max_record_size_bytes"`
 	TransformsOversizedRecordsSemanticTypesExclude   types.String   `tfsdk:"transforms_oversized_records_semantic_types_exclude"`
+	TransformsOversizedRecordsTruncateToBytes        types.Int64    `tfsdk:"transforms_oversized_records_truncate_to_bytes"`
 	TransformsOversizedRecordsReplaceNullWithDefault types.Bool     `tfsdk:"transforms_oversized_records_replace_null_with_default"`
 	InsertTopicNameEnabled                           types.Bool     `tfsdk:"insert_topic_name_enabled"`
+	TransformsRecordsFilterField                     types.String   `tfsdk:"transforms_records_filter_field"`
+	TransformsRecordsFilterOp                        types.String   `tfsdk:"transforms_records_filter_op"`
+	TransformsRecordsFilterValues                    types.String   `tfsdk:"transforms_records_filter_values"`
+	TransformsRecordsFilterNegateCondition           types.Bool     `tfsdk:"transforms_records_filter_negate_condition"`
 	SmtChain                                         types.List     `tfsdk:"smt_chain"`
 	Timeouts                                         timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig types.String `tfsdk:"extra_config"`
 }
 
 // SourceShopifyWebhookSchema returns the Terraform schema for the shopify_webhook source.
@@ -87,8 +94,8 @@ func SourceShopifyWebhookSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown.",
-				MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`.",
+				Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Optional:            true,
@@ -106,6 +113,12 @@ func SourceShopifyWebhookSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use jsonencode. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default. Changing, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own. The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With extra_config set, the first plan after an import shows an update. Security: This value is sensitive: plan output hides it, but it is stored in state and terraform show -json prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.\n\nChanging, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own.\n\nThe plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With `extra_config` set, the first plan after an import shows an update.\n\n**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.",
 			},
 			"webhook_url": schema.StringAttribute{
 				Optional:            true,
@@ -270,11 +283,11 @@ func SourceShopifyWebhookSchema() schema.Schema {
 			"transforms_oversized_records_oversized_field_behavior": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "Action for oversized fields: TRUNCATE (trim to max size) or NULLIFY (set to null). Defaults to \"TRUNCATE\". Valid values: TRUNCATE, NULLIFY.",
-				MarkdownDescription: "Action for oversized fields: TRUNCATE (trim to max size) or NULLIFY (set to null). Defaults to `TRUNCATE`. Valid values: `TRUNCATE`, `NULLIFY`.",
+				Description:         "Action for oversized fields: TRUNCATE (trim to max size), NULLIFY (set to null), or CLEAR (replace with a placeholder of the right shape). Defaults to \"TRUNCATE\". Valid values: TRUNCATE, NULLIFY, CLEAR.",
+				MarkdownDescription: "Action for oversized fields: TRUNCATE (trim to max size), NULLIFY (set to null), or CLEAR (replace with a placeholder of the right shape). Defaults to `TRUNCATE`. Valid values: `TRUNCATE`, `NULLIFY`, `CLEAR`.",
 				Default:             stringdefault.StaticString("TRUNCATE"),
 				Validators: []validator.String{
-					stringvalidator.OneOf("TRUNCATE", "NULLIFY"),
+					stringvalidator.OneOf("TRUNCATE", "NULLIFY", "CLEAR"),
 				},
 			},
 			"transforms_oversized_records_truncation_suffix": schema.StringAttribute{
@@ -297,9 +310,16 @@ func SourceShopifyWebhookSchema() schema.Schema {
 			"transforms_oversized_records_semantic_types_exclude": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "Column data types that should never be truncated. Comma-separated. Defaults exclude JSON and XML columns. Defaults to \"io.debezium.data.Json,io.debezium.data.Xml\".",
-				MarkdownDescription: "Column data types that should never be truncated. Comma-separated. Defaults exclude JSON and XML columns. Defaults to `io.debezium.data.Json,io.debezium.data.Xml`.",
+				Description:         "Column data types that should never be truncated. Comma-separated. Defaults exclude JSON and XML columns. Removing io.debezium.data.Json from this list turns on structure-aware JSON truncation: the document is cut at a value boundary and the open objects/arrays are closed, so the result is still valid JSON, marked with a __streamkap_truncated flag. Defaults to \"io.debezium.data.Json,io.debezium.data.Xml\".",
+				MarkdownDescription: "Column data types that should never be truncated. Comma-separated. Defaults exclude JSON and XML columns. Removing io.debezium.data.Json from this list turns on structure-aware JSON truncation: the document is cut at a value boundary and the open objects/arrays are closed, so the result is still valid JSON, marked with a __streamkap_truncated flag. Defaults to `io.debezium.data.Json,io.debezium.data.Xml`.",
 				Default:             stringdefault.StaticString("io.debezium.data.Json,io.debezium.data.Xml"),
+			},
+			"transforms_oversized_records_truncate_to_bytes": schema.Int64Attribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "How much of an oversized value to keep, in bytes. Independent of the size limit above, which only decides whether a column counts as oversized: a column can be flagged at the destination's limit (e.g. 16MB for Snowflake) but trimmed to something far smaller (e.g. 256 bytes). Default -1 keeps up to the size limit. This is also the main cost lever for JSON truncation - the structure-aware scan only walks the bytes it keeps, so a smaller value is proportionally cheaper; tune it down on pipelines with many oversized JSON columns. Defaults to -1.",
+				MarkdownDescription: "How much of an oversized value to keep, in bytes. Independent of the size limit above, which only decides whether a column counts as oversized: a column can be flagged at the destination's limit (e.g. 16MB for Snowflake) but trimmed to something far smaller (e.g. 256 bytes). Default -1 keeps up to the size limit. This is also the main cost lever for JSON truncation - the structure-aware scan only walks the bytes it keeps, so a smaller value is proportionally cheaper; tune it down on pipelines with many oversized JSON columns. Defaults to `-1`.",
+				Default:             int64default.StaticInt64(-1),
 			},
 			"transforms_oversized_records_replace_null_with_default": schema.BoolAttribute{
 				Optional:            true,
@@ -313,6 +333,41 @@ func SourceShopifyWebhookSchema() schema.Schema {
 				Computed:            true,
 				Description:         "Add _streamkap_topic field containing the Kafka topic name. Required for topic_router transforms to preserve end-to-end data lineage. Defaults to false.",
 				MarkdownDescription: "Add _streamkap_topic field containing the Kafka topic name. Required for topic_router transforms to preserve end-to-end data lineage. Defaults to `false`.",
+				Default:             booldefault.StaticBool(false),
+			},
+			"transforms_records_filter_field": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Drop (or keep) records based on the value of this column. Leave empty to disable the filter. Top-level columns only - nested fields and arrays are not supported.",
+				MarkdownDescription: "Drop (or keep) records based on the value of this column. Leave empty to disable the filter. Top-level columns only - nested fields and arrays are not supported.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"transforms_records_filter_op": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "How the column value is compared. 'in' / 'not_in' take a comma separated list; 'eq', 'ne', 'gt', 'gte', 'lt', 'lte' and 'matches' take a single value; 'is_null' and 'is_not_null' take none. Defaults to \"in\". Valid values: in, not_in, eq, ne, gt, gte, lt, lte, is_null, is_not_null, matches.",
+				MarkdownDescription: "How the column value is compared. 'in' / 'not_in' take a comma separated list; 'eq', 'ne', 'gt', 'gte', 'lt', 'lte' and 'matches' take a single value; 'is_null' and 'is_not_null' take none. Defaults to `in`. Valid values: `in`, `not_in`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `is_null`, `is_not_null`, `matches`.",
+				Default:             stringdefault.StaticString("in"),
+				Validators: []validator.String{
+					stringvalidator.OneOf("in", "not_in", "eq", "ne", "gt", "gte", "lt", "lte", "is_null", "is_not_null", "matches"),
+				},
+			},
+			"transforms_records_filter_values": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Value(s) to compare against, comma separated. Dates, timestamps and decimals are converted once to the column's type - there is no per-record parsing. Leave empty for 'is_null' / 'is_not_null'.",
+				MarkdownDescription: "Value(s) to compare against, comma separated. Dates, timestamps and decimals are converted once to the column's type - there is no per-record parsing. Leave empty for 'is_null' / 'is_not_null'.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"transforms_records_filter_negate_condition": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Off (default) is a blacklist: the records that match the condition are dropped. On is a whitelist: only the records that match are kept, everything else is dropped. Defaults to false.",
+				MarkdownDescription: "Off (default) is a blacklist: the records that match the condition are dropped. On is a whitelist: only the records that match are kept, everything else is dropped. Defaults to `false`.",
 				Default:             booldefault.StaticBool(false),
 			},
 		},
@@ -345,6 +400,11 @@ var SourceShopifyWebhookFieldMappings = map[string]string{
 	"transforms_oversized_records_truncation_suffix":         "transforms.OversizedRecords.truncation.suffix",
 	"transforms_oversized_records_max_record_size_bytes":     "transforms.OversizedRecords.max.record.size.bytes",
 	"transforms_oversized_records_semantic_types_exclude":    "transforms.OversizedRecords.semantic.types.exclude",
+	"transforms_oversized_records_truncate_to_bytes":         "transforms.OversizedRecords.truncate.to.bytes",
 	"transforms_oversized_records_replace_null_with_default": "transforms.OversizedRecords.replace.null.with.default",
 	"insert_topic_name_enabled":                              "InsertTopicName.enabled",
+	"transforms_records_filter_field":                        "transforms.RecordsFilter.field",
+	"transforms_records_filter_op":                           "transforms.RecordsFilter.op",
+	"transforms_records_filter_values":                       "transforms.RecordsFilter.values",
+	"transforms_records_filter_negate_condition":             "transforms.RecordsFilter.negate.condition",
 }

@@ -16,6 +16,18 @@ This resource creates and manages a SQL Server source for Streamkap data pipelin
 
 [Documentation](https://docs.streamkap.com/streamkap-provider-for-terraform)
 
+## Updating older SQL Server sources
+
+If an existing source uses SQL Server authentication and has TLS off, set
+`database_encrypt = false` to match the connection. Otherwise Terraform plans
+the default `true`, but the source keeps TLS off and Terraform can report an
+inconsistent result after apply.
+
+To enable TLS on this source, first apply `database_encrypt = false` with
+another planned change to the same source. A no-op plan won't save the setting.
+Then set `database_encrypt = true` and apply again. Microsoft Entra authentication
+always requires TLS.
+
 ## Example Usage
 
 These examples describe this documentation version. Select the matching provider
@@ -199,7 +211,15 @@ resource "streamkap_source_sqlserver" "example-source-sqlserver-entra" {
 
 **Security:** This value is marked sensitive and will not appear in CLI output or logs.
 - `database_port` (Number) SQL Server Port. For example, 1433. Defaults to `1433`.
+- `database_sqlserver_agent_status_query` (String) Optional. Replaces the query the connector runs to check whether SQL Server Agent is running. Leave empty to use the built-in query, which reads sys.dm_server_services. The query must return one row with 1 (running) or 0 (stopped). #db is replaced with the database name.
 - `database_user` (String) Username to access the database. Required in SQL auth mode; hidden in Entra Service Principal mode.
+- `extra_config` (String, Sensitive) JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.
+
+Changing, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own.
+
+The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With `extra_config` set, the first plan after an import shows an update.
+
+**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.
 - `heartbeat_data_collection_schema_or_database` (String) Optional. The schema containing a 'streamkap_heartbeat' table — providing this enables source-table heartbeat mode, which writes to the table on each beat to keep the source transaction log active. Leave blank for Kafka-only heartbeat (no table or write grant required). See the Streamkap documentation for table setup.
 - `heartbeat_enabled` (Boolean) When enabled, the connector emits a periodic heartbeat to a Kafka topic — this keeps the poll loop active and offsets advancing on low-traffic sources, preventing replication-slot/log lag and false-positive health alerts. To also write to a 'streamkap_heartbeat' table in the source database (keeps the source transaction log moving), set 'Heartbeat Table Schema' below; leave it blank for Kafka-only mode. Defaults to `true`.
 - `insert_static_key_field` (String, Deprecated) DEPRECATED: Use 'transforms_insert_static_key1_static_field' instead.
@@ -219,6 +239,7 @@ resource "streamkap_source_sqlserver" "example-source-sqlserver-entra" {
 - `ssh_port` (Number) Port of your SSH server. Defaults to `22`.
 - `ssh_public_key` (String) Public key to add to SSH server
 - `ssh_user` (String) User that allows Streamkap to connect to SSH server. Defaults to `streamkap`.
+- `stream_empty_tables` (Boolean) Emit a schema-bearing delete for empty tables after a parallel snapshot, creating Snowflake tables and Dynamic Tables. Enable only for timestamp-deduplicated destinations, not hard-delete sinks. Defaults to `false`.
 - `streamkap_snapshot_chunk_size_bytes` (Number) Target byte size for one chunk SELECT. Drives LIMIT = ceil(chunk.size.bytes / avg_row_size). Defaults to `524288`.
 - `streamkap_snapshot_max_split_size_bytes` (Number) A table with an estimated size greater than max split size will trigger intra-table paralelism. Table will be split into max.split.size.bytes parts and the parts will be processed in parallel. Defaults to `53687091200`.
 - `streamkap_snapshot_parallelism` (Number) How many parallel chunk requests to send to the source DB. Defaults to `1`.
@@ -248,7 +269,7 @@ resource "streamkap_source_sqlserver" "example-source-sqlserver-entra" {
 ### Read-Only
 
 - `connector` (String) Connector type
-- `connector_status` (String) Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`.
+- `connector_status` (String) Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.
 - `id` (String) Unique identifier for the source
 
 <a id="nestedatt--smt_chain"></a>

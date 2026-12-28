@@ -72,6 +72,9 @@ var connectorBaseAttrs = map[string]bool{
 	"kc_cluster_id":    true,
 	"tags":             true,
 	"smt_chain":        true,
+	// Its keys are API setting names themselves, merged into the config map
+	// by the base (connector/extra_config.go).
+	"extra_config": true,
 }
 
 // transformBaseAttrs are the transform equivalents. implementation_json, deploy

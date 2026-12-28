@@ -89,6 +89,18 @@ func TestRedactSensitiveJSON_MasksKnownSecretKeys(t *testing.T) {
 			bad: []string{"wh-secret", "MIIEv", `"pw"`, "Bearer t"},
 		},
 		{
+			// API sources carry a client certificate (SharePoint) and an
+			// integration key (Pendo) under names none of the other patterns cover.
+			name: "certificate and integration key",
+			in:   `{"config":{"certificate":"MIIKcert","integration_key":"pendo-key","integration.key":"dotted-key"}}`,
+			want: []string{
+				`"certificate":"***REDACTED***"`,
+				`"integration_key":"***REDACTED***"`,
+				`"integration.key":"***REDACTED***"`,
+			},
+			bad: []string{"MIIKcert", "pendo-key", "dotted-key"},
+		},
+		{
 			name: "dotted names do not over-redact plain identifiers",
 			in:   `{"config":{"database.hostname":"db.example.com","topic.prefix":"tp"}}`,
 			want: []string{`"database.hostname":"db.example.com"`, `"topic.prefix":"tp"`},
@@ -183,12 +195,12 @@ func TestSentSecrets_KeepTheTransformLanguage(t *testing.T) {
 }
 
 // A secret merged under an ordinary key is masked in the request log once it is named.
-func TestRedactRequestJSON_MasksNamedSecretUnderOrdinaryKey(t *testing.T) {
+func TestRequestLog_MasksNamedSecretUnderOrdinaryKey(t *testing.T) {
 	body := []byte(`{"smt_chain":[{"config":{"replacement":"private-value"}}]}`)
-	if got := redactRequestJSON(context.Background(), body); !strings.Contains(got, "private-value") {
+	if got := MaskSentSecrets(context.Background(), redactSensitiveJSON(body)); !strings.Contains(got, "private-value") {
 		t.Fatalf("unnamed values are not masked by key, got %s", got)
 	}
-	got := redactRequestJSON(WithSentSecrets(context.Background(), "private-value"), body)
+	got := MaskSentSecrets(WithSentSecrets(context.Background(), "private-value"), redactSensitiveJSON(body))
 	if strings.Contains(got, "private-value") || !strings.Contains(got, redactedPlaceholder) {
 		t.Fatalf("named secret must be masked, got %s", got)
 	}

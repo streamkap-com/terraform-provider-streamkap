@@ -85,6 +85,13 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "extra_config": {
+      "required": false,
+      "optional": true,
+      "computed": false,
+      "sensitive": true,
+      "type": "basetypes.StringType"
+    },
     "heartbeat_data_collection_schema_or_database": {
       "required": false,
       "optional": true,
@@ -316,6 +323,34 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "stream_empty_tables": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.BoolType"
+    },
+    "streamkap_bulk_reselector_enabled": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.BoolType"
+    },
+    "streamkap_extra_dbnames": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
+    "streamkap_extra_dbnames_key_field": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
     "streamkap_snapshot_chunk_size_bytes": {
       "required": false,
       "optional": true,
@@ -338,6 +373,13 @@
       "type": "basetypes.Int64Type"
     },
     "streamkap_snapshot_state_refresh_ms": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.Int64Type"
+    },
+    "streamkap_snapshot_statement_timeout_ms": {
       "required": false,
       "optional": true,
       "computed": true,
@@ -463,7 +505,42 @@
       "sensitive": false,
       "type": "basetypes.StringType"
     },
+    "transforms_oversized_records_truncate_to_bytes": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.Int64Type"
+    },
     "transforms_oversized_records_truncation_suffix": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
+    "transforms_records_filter_field": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
+    "transforms_records_filter_negate_condition": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.BoolType"
+    },
+    "transforms_records_filter_op": {
+      "required": false,
+      "optional": true,
+      "computed": true,
+      "sensitive": false,
+      "type": "basetypes.StringType"
+    },
+    "transforms_records_filter_values": {
       "required": false,
       "optional": true,
       "computed": true,

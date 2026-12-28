@@ -139,7 +139,7 @@ type ValidatorConfig struct {
 
 // LoadOverrides loads the override configuration from a JSON file.
 func LoadOverrides(path string) (*OverrideConfig, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		if os.IsNotExist(err) {
 			// Return empty config if file doesn't exist
@@ -231,7 +231,7 @@ func (g *Generator) loadCommonConfig(backendPath string) (*ConnectorConfig, erro
 func (g *Generator) Generate(config *ConnectorConfig, connectorCode string, backendPath string) error {
 	g.apiSource = config.APISource
 	// Ensure output directory exists
-	if err := os.MkdirAll(g.outputDir, 0755); err != nil {
+	if err := os.MkdirAll(g.outputDir, 0750); err != nil {
 		return fmt.Errorf("failed to create output directory %s: %w", g.outputDir, err)
 	}
 
@@ -292,6 +292,7 @@ type TemplateData struct {
 	APISource         bool
 	APIConditions     []APICondition
 	APIDependencies   []APIDependency
+	APIRequirements   []APIRequirement
 	APIOAuth          APIOAuth
 	APIAuthModeField  string
 	ModelName         string // e.g., "SourcePostgresqlModel"
@@ -366,6 +367,7 @@ type FieldData struct {
 	IsListType          bool   // needs ElementType for ListAttribute
 	IsSetType           bool   // needs ElementType for SetAttribute
 	IsJSONType          bool   // needs CustomType for jsontypes.Normalized
+	OwnBlock            bool   // struct field set apart by a blank line, so its wider type does not realign every other field
 
 	// Field mapping
 	APIFieldName string // e.g., "database.hostname.user.defined"
@@ -427,6 +429,7 @@ func (g *Generator) prepareTemplateData(config *ConnectorConfig, connectorCode s
 		APISource:         config.APISource,
 		APIConditions:     config.APIConditions,
 		APIDependencies:   config.APIDependencies,
+		APIRequirements:   config.APIRequirements,
 		APIOAuth:          config.APIOAuth,
 		APIAuthModeField:  config.APIAuthModeField,
 		ModelName:         entityTypeCap + connectorCodeCap + "Model",
@@ -968,14 +971,14 @@ func (g *Generator) commonFields() []FieldData {
 			TfAttrName:          "connector_status",
 			SchemaAttrType:      "schema.StringAttribute",
 			Computed:            true,
-			Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown.",
-			MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`.",
+			Description:         connectorStatusDescription("connector", false, false),
+			MarkdownDescription: connectorStatusDescription("connector", false, true),
 			NeedsPlanMod:        false, // Status is volatile — always read fresh from API
 			APIFieldName:        "",    // ConnectorStatus is handled separately
 		}
 		if g.apiSource {
-			status.Description = "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply."
-			status.MarkdownDescription = status.Description
+			status.Description = connectorStatusDescription("API source", true, false)
+			status.MarkdownDescription = connectorStatusDescription("API source", true, true)
 		}
 		fields = append(fields, status)
 		cluster := FieldData{
@@ -1002,9 +1005,52 @@ func (g *Generator) commonFields() []FieldData {
 		}
 		fields = append(fields, cluster)
 		fields = append(fields, tagsCommonField(g.entityType))
+		if !g.apiSource {
+			fields = append(fields, extraConfigCommonField(g.entityType))
+		}
 	}
 
 	return fields
+}
+
+// extraConfigCommonField declares `extra_config` on every source and
+// destination but the API sources. The typed attributes come from
+// configuration.latest.json alone, so a setting only the service's own mapping
+// declares has no attribute; this carries it. The base connector does the API
+// plumbing (APIFieldName intentionally empty). Sensitive as a whole because any
+// key in it can be a credential.
+func extraConfigCommonField(entityType string) FieldData {
+	mdDesc := "JSON object of extra connector settings, keyed by API setting name, for settings this " + entityType +
+		" accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. " +
+		"A key that an attribute already sets is refused. A key that your service does not accept fails the plan " +
+		"when the service's settings can be read; otherwise it may be ignored. " +
+		"Removing a key, or setting it to null, returns the setting to its default.\n\n" +
+		"Changing, adding or removing a key that can only be set when the " + entityType + " is created replaces the " + entityType +
+		", and the plan warns which key. A key added with the value the " + entityType + " already runs with, " +
+		"as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; " +
+		"when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. " +
+		"When the whole value is known only at apply, the plan replaces the " + entityType +
+		" if it has any such setting without an attribute of its own.\n\n" +
+		"The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, " +
+		"does not show as a change. With `extra_config` set, the first plan after an import shows an update.\n\n" +
+		"**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. " +
+		"Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked."
+	// The plain description is the same text without the Markdown.
+	desc := strings.NewReplacer("\n\n", " ", "`", "", "**", "").Replace(mdDesc)
+	return FieldData{
+		GoFieldName: "ExtraConfig",
+		// jsontypes.Normalized includes the raw input in validation errors, even for sensitive fields.
+		GoType:              "types.String",
+		TfsdkTag:            "extra_config",
+		TfAttrName:          "extra_config",
+		SchemaAttrType:      "schema.StringAttribute",
+		Optional:            true,
+		Sensitive:           true,
+		OwnBlock:            true,
+		Description:         desc,
+		MarkdownDescription: mdDesc,
+		APIFieldName:        "", // Handled separately by base connector
+	}
 }
 
 // tagsCommonField returns the FieldData for the `tags` attribute that every
@@ -1090,8 +1136,13 @@ func isPortField(tfAttrName string) bool {
 // Dropping the client-side default lets the backend's value stand. A user who
 // sets the template explicitly still plans a value the backend will rewrite;
 // that is a narrower, backend-side contract problem, tracked separately.
+//
+// `streamkap.extra.dbnames.key.field` (postgresql source) defaults to "_streamkap_source_db" only while
+// `streamkap.extra.dbnames` is set; otherwise the backend drops it. A client-side default would also plan an
+// update on every source created before the attribute existed, whose state holds null.
 var rewrittenDefaultNames = []string{
 	"file_name_template",
+	"streamkap_extra_dbnames_key_field",
 }
 
 func isRewrittenDefault(tfAttrName string) bool {
@@ -1188,9 +1239,12 @@ func (g *Generator) entryToFieldData(entry *ConfigEntry) FieldData {
 		// value when the configuration it is derived from changes.
 		field.Optional = true
 		field.Computed = true
-	} else if entry.APIFormShow {
+	} else if entry.APIFormShow && !entry.HasDefault() {
 		// Shown only for one auth mode or toggle, so it is routinely unset.
 		// Without UseStateForUnknown every unrelated update replans it unknown.
+		// One with a form default (TikTok environment) takes the HasDefault
+		// branch below: the backend stores that default in every mode, so the
+		// plan must carry it whenever the configuration leaves the field out.
 		field.Optional = true
 		field.Computed = true
 		field.NeedsPlanMod = true
@@ -1566,7 +1620,9 @@ type {{ .ModelName }} struct {
 // {{ .ModelName }} is the Terraform model for the {{ .ConnectorCode }} {{ .EntityType }}.
 type {{ .ModelName }} struct {
 {{- range .Fields }}
+{{- if not .OwnBlock }}
 	{{ .GoFieldName }} {{ .GoType }} ` + "`" + `tfsdk:"{{ .TfsdkTag }}"` + "`" + `
+{{- end }}
 {{- end }}
 {{- range .MapFields }}
 	{{ .GoFieldName }} {{ .GoType }} ` + "`" + `tfsdk:"{{ .TfsdkTag }}"` + "`" + `
@@ -1582,6 +1638,12 @@ type {{ .ModelName }} struct {
 	SmtChain types.List ` + "`" + `tfsdk:"smt_chain"` + "`" + `
 {{- end }}
 	Timeouts timeouts.Value ` + "`" + `tfsdk:"timeouts"` + "`" + `
+{{- range .Fields }}
+{{- if .OwnBlock }}
+
+	{{ .GoFieldName }} {{ .GoType }} ` + "`" + `tfsdk:"{{ .TfsdkTag }}"` + "`" + `
+{{- end }}
+{{- end }}
 }
 
 // {{ .SchemaFuncName }} returns the Terraform schema for the {{ .ConnectorCode }} {{ .EntityType }}.
@@ -1720,7 +1782,37 @@ var {{ .EntityTypeCap }}{{ .ConnectorCodeCap }}APISource = APISource{
 		{Field: {{ printf "%q" .Field }}, Requires: []string{ {{- range $i, $v := .Requires }}{{ if $i }}, {{ end }}{{ printf "%q" $v }}{{ end -}} }},
 {{- end }}
 	},
-	OAuth: APIOAuth{Enabled: {{ .APIOAuth.Enabled }}, AuthModeField: {{ printf "%q" .APIOAuth.AuthModeField }}, AuthModeValue: {{ printf "%q" .APIOAuth.AuthModeValue }}, AuthModeDefault: {{ printf "%q" .APIOAuth.AuthModeDefault }}, ConnectCommand: {{ printf "%q" .APIOAuth.ConnectCommand }}, HostField: {{ printf "%q" .APIOAuth.HostField }}},
+	Requirements: []APIRequirement{
+{{- range .APIRequirements }}
+		{Field: {{ printf "%q" .Field }}, ConditionField: {{ printf "%q" .ConditionField }}, ConditionValues: []string{ {{- range $i, $v := .ConditionValues }}{{ if $i }}, {{ end }}{{ printf "%q" $v }}{{ end -}} }, UnsetHolds: {{ .UnsetHolds }}, Otherwise: {{ .Otherwise }}, HasMinimum: {{ .HasMinimum }}, Minimum: {{ .Minimum }}, HasMaximum: {{ .HasMaximum }}, Maximum: {{ .Maximum }}},
+{{- end }}
+	},
+	OAuth: APIOAuth{AuthModeField: {{ printf "%q" .APIOAuth.AuthModeField }}, AuthModeDefault: {{ printf "%q" .APIOAuth.AuthModeDefault }}, HostField: {{ printf "%q" .APIOAuth.HostField }}, HostScopeField: {{ printf "%q" .APIOAuth.HostScopeField }}, Flows: []APIOAuthFlow{
+{{- range .APIOAuth.Flows }}
+		{AuthModeValue: {{ printf "%q" .AuthModeValue }}, ConnectCommand: {{ printf "%q" .ConnectCommand }}, BrowserPicker: {{ .BrowserPicker }}},
+{{- end }}
+	}},
 }
 {{- end }}
 `
+
+// connectorStatusDescription lists the values the backend reports as connector_status. While a change made
+// with wait=false is still being applied, the backend reports the pending desired state instead of the live one.
+func connectorStatusDescription(subject string, apiSource, markdown bool) string {
+	values := []string{"Active", "Paused", "Stopped", "Broken", "Starting", "Unassigned", "Unknown"}
+	if apiSource {
+		values = slices.Insert(values, 4, "Throttled")
+	}
+	pending := []string{"Pending", "Pending Update", "Pending Delete", "Pending Stop", "Pending Pause", "Pending Resume", "Pending Restart"}
+	list := func(vs []string) string {
+		if !markdown {
+			return strings.Join(vs, ", ")
+		}
+		return "`" + strings.Join(vs, "`, `") + "`"
+	}
+	text := "Current status of the " + subject + ". Refreshed on each plan/apply. Values: " + list(values) + "."
+	if apiSource {
+		text += " Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets."
+	}
+	return text + " A refresh while a change is still being applied can report the pending action instead: " + list(pending) + "."
+}

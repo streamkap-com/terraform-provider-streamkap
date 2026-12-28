@@ -88,7 +88,7 @@ output "zendesk_source_id" {
 
 - `name` (String) Name of the source
 - `resources` (List of String) Zendesk objects to sync, each into its own topic. ticket_audits, ticket_comments, ticket_metric_events and side_conversations are read ticket by ticket, so their first sync of a large account can take days. Requires at least one item.
-- `subdomain` (String) The acme in acme.zendesk.com, shown in Admin Center → Account → Appearance → Branding. Then Connect with Zendesk (through the API, the oauth_grant_id Connect returns) and approve as a Zendesk admin; an agent's access misses the tickets that agent cannot see.
+- `subdomain` (String) The acme in acme.zendesk.com, shown in Admin Center → Account → Appearance → Branding. Then click Connect with Zendesk and approve as a Zendesk admin; an agent's access misses the tickets that agent cannot see.
 
 ### Optional
 
@@ -102,7 +102,7 @@ output "zendesk_source_id" {
 ### Read-Only
 
 - `connector` (String) Connector type
-- `connector_status` (String) Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.
+- `connector_status` (String) Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.
 - `id` (String) Unique identifier for the source
 - `kc_cluster_id` (String) API source cluster selected by Streamkap.
 

@@ -60,8 +60,8 @@ func SourceZendeskSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
-				MarkdownDescription: "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
+				Description:         "Current status of the API source. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Throttled, Starting, Unassigned, Unknown. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Computed:            true,
@@ -83,8 +83,8 @@ func SourceZendeskSchema() schema.Schema {
 			},
 			"subdomain": schema.StringAttribute{
 				Required:            true,
-				Description:         "The acme in acme.zendesk.com, shown in Admin Center → Account → Appearance → Branding. Then Connect with Zendesk (through the API, the oauth_grant_id Connect returns) and approve as a Zendesk admin; an agent's access misses the tickets that agent cannot see.",
-				MarkdownDescription: "The acme in acme.zendesk.com, shown in Admin Center → Account → Appearance → Branding. Then Connect with Zendesk (through the API, the oauth_grant_id Connect returns) and approve as a Zendesk admin; an agent's access misses the tickets that agent cannot see.",
+				Description:         "The acme in acme.zendesk.com, shown in Admin Center → Account → Appearance → Branding. Then click Connect with Zendesk and approve as a Zendesk admin; an agent's access misses the tickets that agent cannot see.",
+				MarkdownDescription: "The acme in acme.zendesk.com, shown in Admin Center → Account → Appearance → Branding. Then click Connect with Zendesk and approve as a Zendesk admin; an agent's access misses the tickets that agent cannot see.",
 			},
 			"resources": schema.ListAttribute{
 				Required:            true,
@@ -132,5 +132,8 @@ var SourceZendeskAPISource = APISource{
 	AuthModeField: "",
 	Conditions:    []APICondition{},
 	Dependencies:  []APIDependency{},
-	OAuth:         APIOAuth{Enabled: true, AuthModeField: "", AuthModeValue: "", AuthModeDefault: "", ConnectCommand: "`streamkap sources start-source-oauth-connect zendesk --environment <subdomain>`", HostField: "subdomain"},
+	Requirements:  []APIRequirement{},
+	OAuth: APIOAuth{AuthModeField: "", AuthModeDefault: "", HostField: "subdomain", HostScopeField: "", Flows: []APIOAuthFlow{
+		{AuthModeValue: "", ConnectCommand: "`streamkap sources start-source-oauth-connect zendesk --environment <subdomain>`", BrowserPicker: false},
+	}},
 }

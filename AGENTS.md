@@ -7,7 +7,7 @@ Terraform source address: `streamkap-com/streamkap` (`registry.terraform.io/stre
 ## Versions and branches
 
 - **v2.x (legacy)**: bug and security fixes only through 15 October 2026. Pin `version = "~> 2.2"` until ready to migrate. Branch `v2`.
-- **v3.x (stable)**: new resources (`streamkap_destination_weaviate`, `streamkap_kafka_user`, `streamkap_client_credential`, `streamkap_roles` data source) plus schema and API changes. Deprecated v2 aliases remain supported through v3.x. Branch `main`. Pin `version = "3.2.0"` and review the migration guide before upgrading from v2.
+- **v3.x (stable)**: new resources (`streamkap_destination_weaviate`, `streamkap_kafka_user`, `streamkap_client_credential`, `streamkap_roles` data source) plus schema and API changes. Deprecated v2 aliases remain supported through v3.x. Branch `main`. Pin `version = "3.6.0"` and review the migration guide before upgrading from v2.
 
 ## What it manages
 
@@ -37,7 +37,7 @@ provider "streamkap" {} # picks up env vars
 ```hcl
 terraform {
   required_providers {
-    streamkap = { source = "streamkap-com/streamkap", version = "3.2.0" }
+    streamkap = { source = "streamkap-com/streamkap", version = "3.6.0" }
   }
 }
 
@@ -100,7 +100,7 @@ A snapshot; the canonical list is `terraform providers schema -json` or the regi
 ### Sources
 `streamkap_source_postgresql`, `mysql`, `mongodb`, `mongodbhosted`, `dynamodb`, `sqlserver`, `oracle`, `oracleaws`, `db2`, `informix` (v3), `mariadb`, `alloydb`, `documentdb`, `elasticsearch`, `planetscale`, `redis`, `s3`, `supabase`, `vitess`, `webhook`, `salesforce_webhook` (v3), `zendesk_webhook` (v3), `shopify_webhook` (v3), `stripe_webhook` (v3), `kafkadirect`.
 
-API sources: `streamkap_source_hubspot`, `salesforce`, `netsuite`, `stripe`, `zendesk`, `google_analytics`, `facebook_ads`, `google_ads`. They start by themselves; route their topics with `streamkap_topic_destination`, not `streamkap_pipeline`. An OAuth mode needs an `oauth_grant_id` from Connect, which Terraform cannot run: each resource page gives the CLI handoff.
+API sources: `streamkap_source_hubspot`, `salesforce`, `salesforce_commerce`, `netsuite`, `stripe`, `zendesk`, `freshdesk`, `ada`, `pipedrive`, `pendo`, `insiderone`, `shopify`, `cj_affiliate`, `google_analytics`, `google_ads`, `google_search_console`, `google_sheets`, `facebook_ads`, `tiktok_ads`, `sharepoint`. They start by themselves; route their topics with `streamkap_topic_destination`, not `streamkap_pipeline`. A Connect (OAuth) mode needs an `oauth_grant_id` from Connect, which Terraform cannot run: each resource page gives the CLI handoff, or the Streamkap UI for a flow that ends in a browser file picker.
 
 ### Destinations
 `streamkap_destination_snowflake`, `clickhouse`, `databricks`, `postgresql`, `mysql`, `sqlserver`, `oracle`, `db2`, `cockroachdb`, `bigquery`, `redshift`, `motherduck`, `starburst`, `s3`, `gcs`, `r2`, `azblob`, `iceberg`, `kafka`, `kafkadirect`, `httpsink`, `redis`, `weaviate` (v3), `pinecone` (v3).
@@ -131,6 +131,25 @@ resource "streamkap_source_postgresql" "orders" {
 ```
 
 Look up existing tag IDs with the `streamkap_tags` data source (`filter_name`, `filter_type` or `filter_ids`) instead of hardcoding them, and check the results match the intended tags before using their IDs.
+
+**Extra settings**: a source or destination (not an API source) takes `extra_config`, a JSON object keyed by API setting name, for a setting your Streamkap service accepts that has no attribute of its own. Use the typed attribute whenever one exists: the plan fails for a key an attribute already sets, and for a key your service does not accept. The value is sensitive as a whole: the plan diff shows that it changed, not which key, while state and `terraform show -json` hold it in the clear. Write it with `jsonencode`: Terraform compares the text, so reformatting a hand-written JSON string plans an update; an equivalent value from the API, such as a number returned as a string, does not. A null, like a removed key, returns the setting to its default.
+
+Changing, adding or removing an `extra_config` key the service marks `set_once` replaces the connector, as a typed `set_once` attribute does, and a plan warning names the key. These do not follow that rule:
+- Declaring a key with the value the connector already runs with, as on the first plan after an import, updates in place.
+- Adding a key as null updates in place, and warns when the connector has a value for it.
+- Moving a key to an attribute that now sets it leaves the decision to that attribute.
+- When the current value cannot be read, the plan updates in place and warns.
+- When the service's settings cannot be read, the plan skips the check and warns: plan again before applying.
+- When `extra_config` is unknown at plan time, the plan replaces the connector if it has a `set_once` setting without an attribute of its own.
+
+```hcl
+resource "streamkap_source_oracle" "orders" {
+  # ...
+  extra_config = jsonencode({
+    "archive.destination.name" = "LOG_ARCHIVE_DEST_2"
+  })
+}
+```
 
 **Sensitive values**: declare `variable { sensitive = true }`; never inline secrets.
 
@@ -232,7 +251,7 @@ Keep the histories independent: never merge `main` and `v2`. A fix for v2 users 
 
 ## Public repository: content hygiene
 
-This repo is public. Do not commit internal ticket IDs/URLs, customer or tenant identifiers, real credentials, internal hostnames, verbatim production traces or unannounced roadmap details. Public GitHub issue numbers (`#75`) are fine. Reference `https://api.streamkap.com` and `https://docs.streamkap.com`. Flag any new occurrences you find.
+This repo is public. Bare internal ticket IDs (`ENG-2815`) are fine in branch names, commit messages and PR titles: they open nothing without workspace access and keep commits linked to their tickets. Do not commit internal ticket URLs, customer or tenant identifiers, real credentials, internal hostnames, verbatim production traces or unannounced roadmap details. Public GitHub issue numbers (`#75`) are fine. Reference `https://api.streamkap.com` and `https://docs.streamkap.com`. Flag any new occurrences you find.
 
 ## Reported issues
 
@@ -294,6 +313,7 @@ Layers and CRUD flow: `docs/ARCHITECTURE.md`. Points worth knowing up front:
 
 - Unknown `admin_tenant_id` or `admin_service_id` must produce diagnostics before authentication (in the Configure context); treating unknown as empty can target the default tenant.
 - Empty connector maps (`{}`) clear mappings; null leaves them unset. Keep nil and non-nil empty Go maps distinct when marshaling.
+- The API keeps a config key a request omits and clears one sent as null. `extra_config` therefore sends null for each key the plan dropped (`internal/resource/connector/extra_config.go`); the typed attributes already send null for everything unset. Settings differ per service: `GET /{sources,destinations}/connectors?connector_code=X` returns the caller's own, which is what the plan checks `extra_config` keys against.
 - Transform `deploy = true` reports a terminal deployment failure as an error, but keeps the saved transform ID in state so the deployment can be recovered.
 - Redact transform implementation bodies and validation-error input values before logging.
 - **Round-trip `periodic_audit` on every pipeline update.** A PUT that omits it deletes the audit: `UpdatePipelineReq.periodic_audit` defaults to `None` and the field is in `_CONDITIONAL_ENTITY_FIELDS`, so the backend `$unset`s it. Terraform does not manage the field, so Update reads the live pipeline and echoes the value back (`preservePeriodicAudit`). If that read fails, Update warns and sends the PUT without the field, so the audit can be removed. Echoing is safe because Update and Read convert topic names and IDs symmetrically (`app/utils/entity_searches.py`). The backend rejects audit topics that are not a subset of the pipeline's topics, so topics dropped from the pipeline are dropped from the audit with a warning instead of failing the apply.
@@ -335,5 +355,5 @@ Offline API tests use `httpmock` (see `internal/api/client_test.go`, `internal/p
 
 - Every resource and data source needs `Description` and `MarkdownDescription`. tfgen emits them; for a hand-added attribute, document enums (valid values), defaults and a `**Security:**` note on sensitive fields.
 - Use `streamkap-com/streamkap` in Terraform configs and local overrides; the Go module path is `github.com/streamkap-com/terraform-provider-streamkap`.
-- Connector status values (read-only): `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`; API sources also report `Pending`.
+- Connector status values (read-only): `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`; API sources also report `Throttled` (vendor rate limit or quota spent, or the source's quota threshold reached; no alert, clears by itself). While a `wait=false` change converges, a refresh of any connector can report its pending desired state (`Pending`, `Pending Update`, `Pending Delete`, …) instead; the text comes from `connectorStatusDescription` in `cmd/tfgen/generator.go`.
 - **Never log a connector `Config`/`configMap`.** It is keyed by API field name and holds decrypted credentials. Request bodies are logged through `redactSensitiveJSON` (`internal/api/redact.go`); anything logged outside `internal/api` bypasses it. Secrets travel under dotted Kafka-Connect names (`api.key`, `snowflake.private.key`), so a new redaction pattern must treat `.` as a separator.

@@ -61,6 +61,7 @@ func TestGetSource_Success(t *testing.T) {
 			// Verify authorization header is set
 			assert.Equal(t, "Bearer test-token", req.Header.Get("Authorization"))
 			assert.Equal(t, "application/json", req.Header.Get("Accept"))
+			assert.Equal(t, "terraform", req.Header.Get("X-Streamkap-Channel"))
 
 			response := GetSourceResponse{
 				Total:    1,
@@ -144,6 +145,33 @@ func TestGetSource_APIError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, source)
 	assert.Contains(t, err.Error(), "Internal server error")
+}
+
+func TestConnectorCreatePreservesLargeNumbers(t *testing.T) {
+	httpmock.Activate()
+	defer httpmock.DeactivateAndReset()
+
+	const baseURL = "https://api.test.streamkap.com"
+	client := newTestClient(baseURL)
+	config := map[string]any{"offset": json.Number("9007199254740993")}
+	for _, path := range []string{"/sources", "/destinations"} {
+		httpmock.RegisterResponder(http.MethodPost, baseURL+path+"?secret_returned=true&wait=false",
+			func(req *http.Request) (*http.Response, error) {
+				var body struct {
+					Config      map[string]json.RawMessage `json:"config"`
+					CreatedFrom string                     `json:"created_from"`
+				}
+				require.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+				assert.Equal(t, "terraform", body.CreatedFrom)
+				assert.Equal(t, "9007199254740993", string(body.Config["offset"]), req.URL.Path)
+				return httpmock.NewJsonResponse(http.StatusCreated, map[string]string{"id": "test"})
+			})
+	}
+	_, err := client.CreateSource(context.Background(), Source{Config: config})
+	require.NoError(t, err)
+	_, err = client.CreateDestination(context.Background(), Destination{Config: config})
+	require.NoError(t, err)
+	assert.Equal(t, 2, httpmock.GetTotalCallCount())
 }
 
 // TestCreateSource_Success tests successful creation of a source
@@ -1181,6 +1209,7 @@ func TestGetAccessToken_Success(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "test-client-id", reqBody.ClientID)
 			assert.Equal(t, "test-secret", reqBody.Secret)
+			assert.Equal(t, "terraform", req.Header.Get("X-Streamkap-Channel"))
 
 			return httpmock.NewJsonResponse(http.StatusOK, expectedToken)
 		},

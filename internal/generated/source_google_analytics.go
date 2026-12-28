@@ -67,8 +67,8 @@ func SourceGoogleAnalyticsSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
-				MarkdownDescription: "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
+				Description:         "Current status of the API source. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Throttled, Starting, Unassigned, Unknown. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Computed:            true,
@@ -97,8 +97,8 @@ func SourceGoogleAnalyticsSchema() schema.Schema {
 			"resources": schema.ListAttribute{
 				Required:            true,
 				ElementType:         types.StringType,
-				Description:         "GA4 reports to sync, each to its own topic with one row per day (or week, month, year) and dimension combination; select custom_<name> for each report in Custom reports (custom_reports). admin_* resources also need the Google Analytics Admin API enabled in the service account's Google Cloud project. Requires at least one item.",
-				MarkdownDescription: "GA4 reports to sync, each to its own topic with one row per day (or week, month, year) and dimension combination; select custom_<name> for each report in Custom reports (custom_reports). admin_* resources also need the Google Analytics Admin API enabled in the service account's Google Cloud project. Requires at least one item.",
+				Description:         "GA4 reports to sync, each to its own topic with one row per day (or week, month, year) and dimension combination; select custom_<name> for each report in Custom reports. admin_* resources also need the Google Analytics Admin API enabled in the service account's Google Cloud project. Requires at least one item.",
+				MarkdownDescription: "GA4 reports to sync, each to its own topic with one row per day (or week, month, year) and dimension combination; select custom_<name> for each report in Custom reports. admin_* resources also need the Google Analytics Admin API enabled in the service account's Google Cloud project. Requires at least one item.",
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
 				},
@@ -110,8 +110,8 @@ func SourceGoogleAnalyticsSchema() schema.Schema {
 			},
 			"custom_reports": schema.StringAttribute{
 				Optional:            true,
-				Description:         "Your own reports, as a JSON list of {name, dimensions, metrics} with GA4 API names, e.g. [{\"name\": \"landing_pages\", \"dimensions\": [\"landingPage\", \"deviceCategory\"], \"metrics\": [\"sessions\", \"engagedSessions\", \"keyEvents\"]}]. Select each as custom_<name> in Reports (resources), and define every custom_<name> you select; to change a synced report, add it under a new name.",
-				MarkdownDescription: "Your own reports, as a JSON list of {name, dimensions, metrics} with GA4 API names, e.g. [{\"name\": \"landing_pages\", \"dimensions\": [\"landingPage\", \"deviceCategory\"], \"metrics\": [\"sessions\", \"engagedSessions\", \"keyEvents\"]}]. Select each as custom_<name> in Reports (resources), and define every custom_<name> you select; to change a synced report, add it under a new name.",
+				Description:         "Your own reports, as a JSON list of {name, dimensions, metrics} with GA4 API names, e.g. [{\"name\": \"landing_pages\", \"dimensions\": [\"landingPage\", \"deviceCategory\"], \"metrics\": [\"sessions\", \"engagedSessions\", \"keyEvents\"]}]. Select each as custom_<name> in Reports, and define every custom_<name> you select; to change a synced report, add it under a new name.",
+				MarkdownDescription: "Your own reports, as a JSON list of {name, dimensions, metrics} with GA4 API names, e.g. [{\"name\": \"landing_pages\", \"dimensions\": [\"landingPage\", \"deviceCategory\"], \"metrics\": [\"sessions\", \"engagedSessions\", \"keyEvents\"]}]. Select each as custom_<name> in Reports, and define every custom_<name> you select; to change a synced report, add it under a new name.",
 			},
 			"property_ids": schema.ListAttribute{
 				Optional:            true,
@@ -167,5 +167,6 @@ var SourceGoogleAnalyticsAPISource = APISource{
 	AuthModeField: "",
 	Conditions:    []APICondition{},
 	Dependencies:  []APIDependency{},
-	OAuth:         APIOAuth{Enabled: false, AuthModeField: "", AuthModeValue: "", AuthModeDefault: "", ConnectCommand: "", HostField: ""},
+	Requirements:  []APIRequirement{},
+	OAuth:         APIOAuth{AuthModeField: "", AuthModeDefault: "", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{}},
 }

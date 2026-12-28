@@ -23,12 +23,15 @@ import (
 // (lists as CSV, booleans and numbers as strings, unset fields absent), an
 // update replaces the config wholesale except for a secret it leaves out, an
 // explicit null clears a secret, oauth_grant_id is consumed and never stored,
-// and the vendor's normalizations are applied before the value is echoed.
+// the backend fills its defaults for fields left out, and the vendor's
+// normalizations are applied before the value is echoed.
 type apiSourceFixture struct {
 	t         *testing.T
 	connector string
 	secrets   []string
 	normalize func(config map[string]any)
+	// defaults are the values the backend stores for a field the body leaves out.
+	defaults map[string]any
 	// granted holds the credentials a submitted oauth_grant_id resolves to.
 	granted map[string]any
 	// modeSecrets binds a secret to the auth_mode values that use it; a stored
@@ -135,6 +138,11 @@ func (f *apiSourceFixture) store(submitted, previous map[string]any) map[string]
 	for secret, modes := range f.modeSecrets {
 		if !slices.Contains(modes, fmt.Sprint(config["auth_mode"])) {
 			delete(config, secret)
+		}
+	}
+	for key, value := range f.defaults {
+		if config[key] == nil {
+			config[key] = value
 		}
 	}
 	if f.normalize != nil {
@@ -399,6 +407,179 @@ func TestGoogleAdsSourceLifecycle(t *testing.T) {
 	if n := len(f.updates); n != 3 {
 		t.Errorf("updates = %d, want 3 (every step must converge without a follow-up change)", n)
 	}
+}
+
+// Connect mode named other than "oauth": TikTok Ads streamkap_app. Covers the
+// environment the backend defaults while the configuration leaves it out, a
+// return from the sandbox by removing it, and the switch from a pasted token
+// to Connect.
+func TestTikTokAdsSourceLifecycle(t *testing.T) {
+	f := &apiSourceFixture{t: t, connector: "tiktok_ads", secrets: []string{"access_token"},
+		defaults: map[string]any{"environment": "production"},
+		normalize: func(config map[string]any) {
+			if config["environment"] != "sandbox" {
+				delete(config, "sandbox_timezone")
+			}
+		},
+		granted:     map[string]any{"auth_mode": "streamkap_app"},
+		modeSecrets: map[string][]string{"access_token": {"access_token"}}}
+	server := f.server()
+	defer server.Close()
+	config := func(auth string) string {
+		return fixtureProvider(server.URL) + fmt.Sprintf(`resource "streamkap_source_tiktok_ads" "tiktok" {
+  name          = "tiktok"
+  advertiser_id = "7012345678901234567"
+  resources     = ["advertisers", "campaigns"]
+%s}
+`, auth)
+	}
+	connect := "  auth_mode = \"streamkap_app\"\n  oauth_grant_id = \"grant-1\"\n"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      config(""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`access_token is required when auth_mode is not streamkap_app`),
+			},
+			{
+				Config: config("  access_token = \"pasted-token\"\n"),
+				Check:  resource.TestCheckResourceAttr("streamkap_source_tiktok_ads.tiktok", "environment", "production"),
+			},
+			{
+				Config:      config("  access_token = \"pasted-token\"\n  environment = \"sandbox\"\n"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`sandbox_timezone is required when environment is sandbox`),
+			},
+			{
+				Config: config("  access_token = \"pasted-token\"\n  environment = \"sandbox\"\n  sandbox_timezone = \"Asia/Riyadh\"\n"),
+				Check:  resource.TestCheckResourceAttr("streamkap_source_tiktok_ads.tiktok", "environment", "sandbox"),
+			},
+			{
+				Config: config("  access_token = \"pasted-token\"\n"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("streamkap_source_tiktok_ads.tiktok", "environment", "production"),
+					resource.TestCheckNoResourceAttr("streamkap_source_tiktok_ads.tiktok", "sandbox_timezone"),
+					f.checkRequest(&f.updates, 1, func(body map[string]any) error {
+						if body["environment"] != "production" {
+							return fmt.Errorf("removing the sandbox must send production, got %v", body["environment"])
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				Config: config(connect),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("streamkap_source_tiktok_ads.tiktok", "auth_mode", "streamkap_app"),
+					resource.TestCheckNoResourceAttr("streamkap_source_tiktok_ads.tiktok", "access_token"),
+					f.checkRequest(&f.updates, 2, func(body map[string]any) error {
+						if body["oauth_grant_id"] != "grant-1" {
+							return fmt.Errorf("the switch to Connect must send the grant: %v", body)
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
+// Host-scoped Connect: SharePoint delegated. A grant is authorized for one
+// cloud and tenant, so moving either, including back to the default cloud by
+// removing it, needs a new grant.
+func TestSharePointDelegatedSourceLifecycle(t *testing.T) {
+	f := &apiSourceFixture{t: t, connector: "sharepoint", secrets: []string{"client_secret"},
+		granted: map[string]any{"auth_mode": "delegated"}}
+	server := f.server()
+	defer server.Close()
+	config := func(extra string) string {
+		return fixtureProvider(server.URL) + fmt.Sprintf(`resource "streamkap_source_sharepoint" "sp" {
+  name               = "sp"
+  auth_mode          = "delegated"
+  client_id          = "11111111-2222-4333-8444-555555555555"
+  client_secret      = "client-secret"
+  sharepoint_sources = jsonencode([{ name = "orders", kind = "list", site_url = "https://example.sharepoint.com/sites/Finance", list = "Orders" }])
+  resources          = ["list_orders"]
+%s}
+`, extra)
+	}
+	usgov := "  cloud = \"usgov\"\n  tenant_id = \"example.onmicrosoft.us\"\n"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      config(usgov),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)SharePoint sign-in needs an OAuth grant.*--environment <cloud>:<tenant_id>`),
+			},
+			{
+				Config: config(usgov + "  oauth_grant_id = \"grant-1\"\n"),
+				Check:  resource.TestCheckResourceAttr("streamkap_source_sharepoint.sp", "cloud", "usgov"),
+			},
+			{
+				Config:      config("  tenant_id = \"example.onmicrosoft.us\"\n  oauth_grant_id = \"grant-1\"\n"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Changing cloud needs a new OAuth grant`),
+			},
+			{
+				Config:      config("  cloud = \"usgov\"\n  tenant_id = \"other.onmicrosoft.us\"\n  oauth_grant_id = \"grant-1\"\n"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Changing tenant_id needs a new OAuth grant`),
+			},
+			{
+				Config: config("  tenant_id = \"example.onmicrosoft.com\"\n  oauth_grant_id = \"grant-2\"\n"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("streamkap_source_sharepoint.sp", "cloud", "global"),
+					f.checkRequest(&f.updates, 0, func(body map[string]any) error {
+						if body["oauth_grant_id"] != "grant-2" || body["cloud"] != "global" {
+							return fmt.Errorf("the move to another cloud must send the new grant: %v", body)
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
+// Two Connect flows: Google Sheets. Its own-client flow works from the CLI;
+// streamkap_app ends in a browser file picker, so a switch to it points to the
+// Streamkap UI.
+func TestGoogleSheetsSourceLifecycle(t *testing.T) {
+	f := &apiSourceFixture{t: t, connector: "google_sheets", secrets: []string{"client_secret", "service_account_key"},
+		granted:     map[string]any{"auth_mode": "oauth"},
+		modeSecrets: map[string][]string{"client_secret": {"oauth", "refresh_token"}, "service_account_key": {"service_account"}}}
+	server := f.server()
+	defer server.Close()
+	config := func(auth string) string {
+		return fixtureProvider(server.URL) + fmt.Sprintf(`resource "streamkap_source_google_sheets" "sheets" {
+  name      = "sheets"
+  sheets    = jsonencode([{ name = "orders", spreadsheet = "https://docs.google.com/spreadsheets/d/example/edit", sheet = "Orders" }])
+  resources = ["sheet_orders"]
+%s}
+`, auth)
+	}
+	oauth := "  auth_mode = \"oauth\"\n  client_id = \"client\"\n  client_secret = \"client-secret\"\n  oauth_grant_id = \"grant-1\"\n"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      config("  auth_mode = \"oauth\"\n  client_id = \"client\"\n  oauth_grant_id = \"grant-1\"\n"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`client_secret is required when auth_mode is oauth`),
+			},
+			{
+				Config: config(oauth),
+				Check:  resource.TestCheckResourceAttr("streamkap_source_google_sheets.sheets", "auth_mode", "oauth"),
+			},
+			{
+				Config:      config("  auth_mode = \"streamkap_app\"\n  oauth_grant_id = \"grant-1\"\n"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`file\s+picker\s+that\s+only\s+the\s+Streamkap\s+UI\s+runs`),
+			},
+		},
+	})
 }
 
 // Zendesk signs in only through Connect, and a deployment without its OAuth

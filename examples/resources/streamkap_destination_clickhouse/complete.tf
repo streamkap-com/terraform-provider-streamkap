@@ -39,6 +39,7 @@ resource "streamkap_destination_clickhouse" "example-destination-clickhouse" {
   database            = "demo"
   ssl                 = true
   schema_evolution    = "basic"
+  table_name_suffix   = "__nullable" # Tables become demo.<topic>__nullable
 }
 
 output "example-destination-clickhouse" {

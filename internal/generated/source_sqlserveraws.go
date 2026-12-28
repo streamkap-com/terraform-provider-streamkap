@@ -48,6 +48,8 @@ type SourceSqlserverawsModel struct {
 	StreamkapSnapshotChunkSizeBytes                    types.Int64    `tfsdk:"streamkap_snapshot_chunk_size_bytes"`
 	StreamkapSnapshotMaxSplitSizeBytes                 types.Int64    `tfsdk:"streamkap_snapshot_max_split_size_bytes"`
 	StreamkapSnapshotStateRefreshMs                    types.Int64    `tfsdk:"streamkap_snapshot_state_refresh_ms"`
+	StreamEmptyTables                                  types.Bool     `tfsdk:"stream_empty_tables"`
+	DatabaseSqlserverAgentStatusQuery                  types.String   `tfsdk:"database_sqlserver_agent_status_query"`
 	SSHEnabled                                         types.Bool     `tfsdk:"ssh_enabled"`
 	SSHHost                                            types.String   `tfsdk:"ssh_host"`
 	SSHPort                                            types.Int64    `tfsdk:"ssh_port"`
@@ -76,6 +78,8 @@ type SourceSqlserverawsModel struct {
 	TransformsRecordsFilterNegateCondition             types.Bool     `tfsdk:"transforms_records_filter_negate_condition"`
 	SmtChain                                           types.List     `tfsdk:"smt_chain"`
 	Timeouts                                           timeouts.Value `tfsdk:"timeouts"`
+
+	ExtraConfig types.String `tfsdk:"extra_config"`
 }
 
 // SourceSqlserverawsSchema returns the Terraform schema for the sqlserveraws source.
@@ -110,8 +114,8 @@ func SourceSqlserverawsSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown.",
-				MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`.",
+				Description:         "Current status of the connector. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Starting, Unassigned, Unknown. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the connector. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Starting`, `Unassigned`, `Unknown`. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Optional:            true,
@@ -129,6 +133,12 @@ func SourceSqlserverawsSchema() schema.Schema {
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"extra_config": schema.StringAttribute{
+				Optional:            true,
+				Sensitive:           true,
+				Description:         "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use jsonencode. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default. Changing, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own. The plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With extra_config set, the first plan after an import shows an update. Security: This value is sensitive: plan output hides it, but it is stored in state and terraform show -json prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.",
+				MarkdownDescription: "JSON object of extra connector settings, keyed by API setting name, for settings this source accepts in your Streamkap service but that have no attribute of their own. Use `jsonencode`. A key that an attribute already sets is refused. A key that your service does not accept fails the plan when the service's settings can be read; otherwise it may be ignored. Removing a key, or setting it to null, returns the setting to its default.\n\nChanging, adding or removing a key that can only be set when the source is created replaces the source, and the plan warns which key. A key added with the value the source already runs with, as after an import, does not replace it. When the current value cannot be read, the plan updates in place and warns; when the service's settings cannot be read, the plan skips this check and warns: plan again before applying. When the whole value is known only at apply, the plan replaces the source if it has any such setting without an attribute of its own.\n\nThe plan diff does not show which key changed. An equivalent value from the API, such as a number returned as a string, does not show as a change. With `extra_config` set, the first plan after an import shows an update.\n\n**Security:** This value is sensitive: plan output hides it, but it is stored in state and `terraform show -json` prints it. Debug logs mask its string values where they can: a very short one can still show inside a longer word, and numbers and booleans are not masked.",
 			},
 			"database_hostname": schema.StringAttribute{
 				Required:            true,
@@ -315,6 +325,22 @@ func SourceSqlserverawsSchema() schema.Schema {
 				Default:             int64default.StaticInt64(30000),
 				Validators: []validator.Int64{
 					int64validator.Between(1000, 60000),
+				},
+			},
+			"stream_empty_tables": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Emit a schema-bearing delete for empty tables after a parallel snapshot, creating Snowflake tables and Dynamic Tables. Enable only for timestamp-deduplicated destinations, not hard-delete sinks. Defaults to false.",
+				MarkdownDescription: "Emit a schema-bearing delete for empty tables after a parallel snapshot, creating Snowflake tables and Dynamic Tables. Enable only for timestamp-deduplicated destinations, not hard-delete sinks. Defaults to `false`.",
+				Default:             booldefault.StaticBool(false),
+			},
+			"database_sqlserver_agent_status_query": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Optional. Replaces the query the connector runs to check whether SQL Server Agent is running. Leave empty to use the built-in query, which reads sys.dm_server_services. The query must return one row with 1 (running) or 0 (stopped). #db is replaced with the database name.",
+				MarkdownDescription: "Optional. Replaces the query the connector runs to check whether SQL Server Agent is running. Leave empty to use the built-in query, which reads sys.dm_server_services. The query must return one row with 1 (running) or 0 (stopped). #db is replaced with the database name.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"ssh_enabled": schema.BoolAttribute{
@@ -562,6 +588,8 @@ var SourceSqlserverawsFieldMappings = map[string]string{
 	"streamkap_snapshot_chunk_size_bytes":                       "streamkap.snapshot.chunk.size.bytes",
 	"streamkap_snapshot_max_split_size_bytes":                   "streamkap.snapshot.max.split.size.bytes",
 	"streamkap_snapshot_state_refresh_ms":                       "streamkap.snapshot.state.refresh.ms",
+	"stream_empty_tables":                                       "stream.empty.tables",
+	"database_sqlserver_agent_status_query":                     "database.sqlserver.agent.status.query.user.defined",
 	"ssh_enabled":                                               "ssh.enabled",
 	"ssh_host":                                                  "ssh.host",
 	"ssh_port":                                                  "ssh.port",

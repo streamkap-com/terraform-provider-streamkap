@@ -64,8 +64,8 @@ func SourceStripeSchema() schema.Schema {
 			},
 			"connector_status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
-				MarkdownDescription: "Current API source status, including Pending, Active, Paused, Stopped and Broken. Refreshed on each plan/apply.",
+				Description:         "Current status of the API source. Refreshed on each plan/apply. Values: Active, Paused, Stopped, Broken, Throttled, Starting, Unassigned, Unknown. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: Pending, Pending Update, Pending Delete, Pending Stop, Pending Pause, Pending Resume, Pending Restart.",
+				MarkdownDescription: "Current status of the API source. Refreshed on each plan/apply. Values: `Active`, `Paused`, `Stopped`, `Broken`, `Throttled`, `Starting`, `Unassigned`, `Unknown`. Throttled means the vendor's rate limit or quota is used up, or the source reached its own quota threshold; it raises no alert and the source resumes by itself once the quota resets. A refresh while a change is still being applied can report the pending action instead: `Pending`, `Pending Update`, `Pending Delete`, `Pending Stop`, `Pending Pause`, `Pending Resume`, `Pending Restart`.",
 			},
 			"kc_cluster_id": schema.StringAttribute{
 				Computed:            true,
@@ -88,8 +88,8 @@ func SourceStripeSchema() schema.Schema {
 			"auth_mode": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "How Streamkap signs in to Stripe: paste a restricted key, or install Streamkap's Stripe App with Connect with Stripe (through the API, the oauth_grant_id Connect returns). Defaults to \"restricted_key\". Valid values: restricted_key, oauth.",
-				MarkdownDescription: "How Streamkap signs in to Stripe: paste a restricted key, or install Streamkap's Stripe App with Connect with Stripe (through the API, the oauth_grant_id Connect returns). Defaults to `restricted_key`. Valid values: `restricted_key`, `oauth`.",
+				Description:         "How Streamkap signs in to Stripe: paste a restricted key, or click Connect with Stripe to install Streamkap's Stripe App. Defaults to \"restricted_key\". Valid values: restricted_key, oauth.",
+				MarkdownDescription: "How Streamkap signs in to Stripe: paste a restricted key, or click Connect with Stripe to install Streamkap's Stripe App. Defaults to `restricted_key`. Valid values: `restricted_key`, `oauth`.",
 				Default:             stringdefault.StaticString("restricted_key"),
 				Validators: []validator.String{
 					stringvalidator.OneOf("restricted_key", "oauth"),
@@ -160,5 +160,8 @@ var SourceStripeAPISource = APISource{
 		{Field: "token", ConditionField: "auth_mode", ConditionValues: []string{"restricted_key"}, ConditionDefault: "restricted_key", Required: true},
 	},
 	Dependencies: []APIDependency{},
-	OAuth:        APIOAuth{Enabled: true, AuthModeField: "auth_mode", AuthModeValue: "oauth", AuthModeDefault: "restricted_key", ConnectCommand: "`streamkap sources start-source-oauth-connect stripe`", HostField: ""},
+	Requirements: []APIRequirement{},
+	OAuth: APIOAuth{AuthModeField: "auth_mode", AuthModeDefault: "restricted_key", HostField: "", HostScopeField: "", Flows: []APIOAuthFlow{
+		{AuthModeValue: "oauth", ConnectCommand: "`streamkap sources start-source-oauth-connect stripe`", BrowserPicker: false},
+	}},
 }

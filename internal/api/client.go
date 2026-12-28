@@ -20,6 +20,9 @@ type StreamkapAPI interface {
 	GetAccessToken(ctx context.Context, clientID, secret string) (*Token, error)
 	SetToken(token *Token)
 
+	// Connector settings the caller's service accepts
+	ConnectorSettings(ctx context.Context, entity, connectorCode string) (map[string]ConnectorSetting, error)
+
 	//Source APIs
 	CreateSource(ctx context.Context, reqPayload Source) (*Source, error)
 	UpdateSource(ctx context.Context, sourceID string, reqPayload Source) (*Source, error)
@@ -256,6 +259,13 @@ type Config struct {
 // so a request issued just under the wire doesn't cross the boundary in flight.
 const tokenRenewSkew = 60 * time.Second
 
+// channelHeader tells the API a request came from Terraform, so the Activity
+// log can attribute the change. It is attribution only, not a permission.
+const (
+	channelHeader = "X-Streamkap-Channel"
+	channelValue  = "terraform"
+)
+
 type streamkapAPI struct {
 	cfg    *Config
 	client *http.Client
@@ -273,6 +283,12 @@ type streamkapAPI struct {
 	// request 401s at once, and without this they would all hit the auth
 	// endpoint simultaneously.
 	renewMu sync.Mutex
+
+	// settings caches ConnectorSettings answers for the life of the client: a
+	// plan asks once per resource, and a service's settings do not change
+	// while it runs.
+	settingsMu sync.Mutex
+	settings   map[string]map[string]ConnectorSetting
 
 	// retryCfg is DefaultRetryConfig() in production. Tests shrink the delays so
 	// they exercise the retry path without sleeping through a real backoff.
@@ -416,6 +432,7 @@ func (s *streamkapAPI) send(ctx context.Context, req *http.Request, result any, 
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set(channelHeader, channelValue)
 
 	if bearer != "" {
 		req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", bearer))

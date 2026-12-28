@@ -15,17 +15,17 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │                      Resources                                   │
 ├──────────────────┬──────────────────┬──────────────────┬────────┤
-│  Sources (33)    │  Destinations(24)│  Transforms (7)  │ Other  │
+│  Sources (45)    │  Destinations(24)│  Transforms (7)  │ Other  │
 │  PostgreSQL      │  Snowflake       │  MapFilter       │Pipeline│
 │  MySQL, MongoDB  │  ClickHouse      │  Enrich          │ Topic  │
 │  DynamoDB        │  Databricks      │  EnrichAsync     │  Tag   │
 │  SQLServer       │  PostgreSQL, S3  │  SQLJoin         │        │
 │  KafkaDirect     │  Iceberg, Kafka  │  Rollup, FanOut  │        │
 │  Oracle, Redis   │  BigQuery, GCS   │  TopicRouter     │        │
-│  + 25 more...    │  + 15 more...    │                  │        │
+│  + 37 more...    │  + 15 more...    │                  │        │
 └──────────────────┴──────────────────┴──────────────────┴────────┘
 
-70 resources in total (33 sources + 24 destinations + 7 transforms + pipeline, topic, topic_destination, tag, kafka_user, client_credential) and 7 data sources.
+82 resources in total (45 sources + 24 destinations + 7 transforms + pipeline, topic, topic_destination, tag, kafka_user, client_credential) and 7 data sources.
 `internal/provider/provider.go` is the register of record — `Resources()` /
 `DataSources()`.
               │
@@ -340,6 +340,11 @@ Connector `ModifyPlan` aligns deprecated aliases that share an API field.
 The configured name determines both planned values, including unknown values,
 so a canonical default cannot override an explicitly configured legacy alias.
 When neither name is configured, normal default and computed behavior applies.
+
+`extra_config` (`internal/resource/connector/extra_config.go`) has no field mapping, so the base connector handles it in each step:
+- `ModifyPlan` checks its keys against the typed attributes and the service's settings, and requires replacement when a `set_once` key changes.
+- `Read` refreshes only the configured keys, and keeps a value the API returns in an equivalent form as configured.
+- `Update` sends null for each key the plan dropped, because the API keeps a key a request omits.
 
 ## Authentication Flow
 
